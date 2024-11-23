@@ -156,9 +156,6 @@ export default function SatelliteImagePreprocessor() {
   const [enableGaussianBlur, setEnableGaussianBlur] = useLocalStorage<boolean>("enableGaussianBlur", false);
   const [enableNormalization, setEnableNormalization] = useLocalStorage<boolean>("enableNormalization", false);
 
-  const [saveTransformed, setSaveTransformed] = useLocalStorage<boolean>("saveTransformed", false);
-  const [numTransformedImages, setNumTransformedImages] = useLocalStorage<number>("numTransformedImages", 100);
-
   const [geojsonFile, setGeojsonFile] = useState<File | null>(null);
 
   const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
@@ -297,7 +294,7 @@ export default function SatelliteImagePreprocessor() {
       }
     } catch (error) {
       setGeojsonErrorMessage('Failed to load GeoJSON files.');
-      console.error('Error fetching uploaded GeoJSON files:', error);
+      console.error('Error fetching GeoJSON files:', error);
     } finally {
       setIsGeojsonLoading(false);
     }
@@ -527,8 +524,6 @@ export default function SatelliteImagePreprocessor() {
         enable_resize: enableResize,
         resize_image_size: resizeImageSize,
         use_normalization: enableNormalization,
-        save_transformed: saveTransformed,
-        num_transformed_images: numTransformedImages,
         random_horizontal_flip: transformationConfig.random_horizontal_flip,
         random_vertical_flip: transformationConfig.random_vertical_flip,
         color_jitter: transformationConfig.color_jitter,
@@ -622,25 +617,53 @@ export default function SatelliteImagePreprocessor() {
   const deleteImage = async (imageName: string) => {
     try {
       await axios.delete(`http://localhost:8000/delete-image/${imageName}`)
-      alert(`Image ${imageName} deleted successfully.`)
       // Refresh the list after deletion
       fetchUploadedImages(currentPage)
     } catch (error) {
       console.error('Error deleting image:', error)
-      alert(`Failed to delete image ${imageName}.`)
     }
   }
 
   const deleteGeojsonFile = async (filename: string) => {
     try {
       await axios.delete(`http://localhost:8000/delete-geojson/${filename}`);
-      alert(`File ${filename} deleted successfully.`);
       fetchUploadedGeojsonFiles(currentGeojsonPage);
     } catch (error) {
       console.error('Error deleting GeoJSON file:', error);
-      alert(`Failed to delete file ${filename}.`);
     }
   };
+
+  // State for preprocessed images
+  const [preprocessedImages, setPreprocessedImages] = useState<UploadedImage[]>([]);
+  const [totalPreprocessedImages, setTotalPreprocessedImages] = useState<number>(0);
+  const [currentPreprocessedPage, setCurrentPreprocessedPage] = useState<number>(1);
+  const [preprocessedSearchQuery, setPreprocessedSearchQuery] = useState<string>('');
+  const [isPreprocessedLoading, setIsPreprocessedLoading] = useState<boolean>(false);
+  const [preprocessedErrorMessage, setPreprocessedErrorMessage] = useState<string>('');
+
+  // Fetch preprocessed images
+  const fetchPreprocessedImages = async (page = 1) => {
+    setIsPreprocessedLoading(true);
+    try {
+      const response = await axios.get('http://localhost:8000/preprocessed-images/', {
+        params: { page, page_size: 20, search: preprocessedSearchQuery },
+      });
+      const { images, total } = response.data;
+      setPreprocessedImages(images);
+      setTotalPreprocessedImages(total);
+      setCurrentPreprocessedPage(page);
+    } catch (error) {
+      setPreprocessedErrorMessage('Failed to load preprocessed images.');
+      console.error('Error fetching preprocessed images:', error);
+    } finally {
+      setIsPreprocessedLoading(false);
+    }
+  };
+
+  // Trigger fetching when search query changes
+  useEffect(() => {
+    fetchPreprocessedImages(1);
+  }, [preprocessedSearchQuery]);
 
   return (
     <div className="grid h-screen w-full pl-[56px] bg-background text-foreground relative overflow-hidden">
@@ -1528,16 +1551,6 @@ export default function SatelliteImagePreprocessor() {
                         </AccordionContent>
                       </AccordionItem>
                     </Accordion>
-                    <div className="grid gap-4">
-                      <div className="flex items-center space-x-2">
-                        <Switch id="save-transformed" checked={saveTransformed} onCheckedChange={(checked) => setSaveTransformed(checked)} />
-                        <Label htmlFor="save-transformed" className="text-foreground">Save Transformed Images</Label>
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="num-transformed-images" className="text-foreground">Number of Transformed Images</Label>
-                        <Input id="num-transformed-images" type="number" value={numTransformedImages} onChange={(e) => setNumTransformedImages(Number(e.target.value))} min={1} className="text-foreground" />
-                      </div>
-                    </div>
                   </form>
                 </div>
               </TabsContent>
@@ -1648,7 +1661,7 @@ export default function SatelliteImagePreprocessor() {
 
               {/* GeoJSON Browser */}
               <div className="p-4">
-                <h2 className="text-xl font-semibold mb-4">Uploaded GeoJSON Files</h2>
+                <h2 className="text-xl font-semibold mb-4">GeoJSON Files</h2>
                 <Input
                   placeholder="Search GeoJSON files..."
                   value={geojsonSearchQuery}
@@ -1711,6 +1724,53 @@ export default function SatelliteImagePreprocessor() {
                     currentPage={currentGeojsonPage}
                     totalPages={Math.ceil(totalGeojsonFiles / 20)}
                     onPageChange={(page) => fetchUploadedGeojsonFiles(page)}
+                  />
+                </div>
+              </div>
+
+              {/* Preprocessed Images */}
+              <div className="p-4">
+                <h2 className="text-xl font-semibold mb-4">Preprocessed Images</h2>
+                <Input
+                  placeholder="Search preprocessed images..."
+                  value={preprocessedSearchQuery}
+                  onChange={(e) => {
+                    setPreprocessedSearchQuery(e.target.value);
+                  }}
+                  className="mb-4"
+                />
+                {isPreprocessedLoading && <div className="text-center">Loading...</div>}
+                {preprocessedErrorMessage && <div className="text-red-500">{preprocessedErrorMessage}</div>}
+
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Image</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Size</TableHead>
+                      <TableHead>Date Modified</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {preprocessedImages.map((image) => (
+                      <TableRow key={image.filename}>
+                        <TableCell>
+                          <img src={`http://localhost:8000${image.image_url}`} alt={image.filename} className="w-16 h-16 object-cover" />
+                        </TableCell>
+                        <TableCell>{image.filename}</TableCell>
+                        <TableCell>{formatFileSize(image.file_size)}</TableCell>
+                        <TableCell>{formatDate(image.file_modified_time)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+
+                {/* Pagination Controls */}
+                <div className="flex justify-between items-center mt-4">
+                  <Pagination
+                    currentPage={currentPreprocessedPage}
+                    totalPages={Math.ceil(totalPreprocessedImages / 20)}
+                    onPageChange={(page) => fetchPreprocessedImages(page)}
                   />
                 </div>
               </div>
