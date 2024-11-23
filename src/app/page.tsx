@@ -3,7 +3,6 @@
 'use client'
 
 import { useState, useEffect, useRef } from "react"
-// import axios from "axios"
 import axios from "axios";
 import dynamic from "next/dynamic"
 import {
@@ -111,7 +110,7 @@ export default function SatelliteImagePreprocessor() {
   const [progress, setProgress] = useState<number>(0)
   const [isPolling, setIsPolling] = useState<boolean>(false)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
-  
+
   // Preprocessing settings
   const [enableCropping, setEnableCropping] = useLocalStorage<boolean>("enableCropping", false);
   const [cropSize, setCropSize] = useLocalStorage<number>("cropSize", 512);
@@ -131,7 +130,7 @@ export default function SatelliteImagePreprocessor() {
   const [scaleMaxValue, setScaleMaxValue] = useLocalStorage<number>("scaleMaxValue", 1);
   const [affineDegrees, setAffineDegrees] = useLocalStorage<number>("affineDegrees", 30);
   const [affineTranslateX, setAffineTranslateX] = useLocalStorage<number>("affineTranslateX", 0.1);
-  const [affineTranslateY, setAffineTranslateY] = useLocalStorage<number>("affineTranslateY", 0.1); 
+  const [affineTranslateY, setAffineTranslateY] = useLocalStorage<number>("affineTranslateY", 0.1);
   const [affineScaleX, setAffineScaleX] = useLocalStorage<number>("affineScaleX", 1.0);
   const [affineScaleY, setAffineScaleY] = useLocalStorage<number>("affineScaleY", 1.0);
   const [blurSigma, setBlurSigma] = useLocalStorage<number>("blurSigma", 0.5);
@@ -179,7 +178,7 @@ export default function SatelliteImagePreprocessor() {
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
 
   const [geojsonUploadProgress, setGeojsonUploadProgress] = useState<number>(0);
-  const [imagesUploadProgress, setImagesUploadProgress] = useState<number>(0);  
+  const [imagesUploadProgress, setImagesUploadProgress] = useState<number>(0);
 
 
   const [imageUrls, setImageUrls] = useState<string[]>([]);
@@ -251,7 +250,7 @@ export default function SatelliteImagePreprocessor() {
     fetchUploadedImages();
   }, []);
 
-  
+
   useEffect(() => {
     fetchUploadedGeojsonFiles();
   }, []);
@@ -268,10 +267,10 @@ export default function SatelliteImagePreprocessor() {
         console.error('Error fetching GeoJSON files:', error);
       }
     };
-  
+
     fetchGeojsonFilesList();
   }, []);
-  
+
 
   useEffect(() => {
     fetchUploadedGeojsonFiles(1);
@@ -337,7 +336,7 @@ export default function SatelliteImagePreprocessor() {
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   }
-  
+
   function formatDate(timestamp: number): string {
     const date = new Date(timestamp * 1000); // Convert to milliseconds
     return date.toLocaleString();
@@ -458,7 +457,7 @@ export default function SatelliteImagePreprocessor() {
       console.error(error);
     }
   };
-  
+
   const configurePreprocessor = async () => {
     try {
       const transformationConfig: { [key: string]: TransformationConfig } = {
@@ -521,9 +520,9 @@ export default function SatelliteImagePreprocessor() {
             sigma: blurSigma,
           },
         },
-        
+
       };
-  
+
       const config: Configuration = {
         image_dir: imageDir,
         crop_image_dir: cropImageDir,
@@ -546,7 +545,7 @@ export default function SatelliteImagePreprocessor() {
         gaussian_blur: transformationConfig.gaussian_blur,
         geojson_filename: selectedGeojsonFilename || "",
       };
-  
+
       const response = await axios.post("http://localhost:8000/configure/", config, {
         headers: { "Content-Type": "application/json" },
       });
@@ -765,59 +764,59 @@ export default function SatelliteImagePreprocessor() {
               </Button>
             </DrawerTrigger>
             <DrawerContent>
-            <DrawerHeader>
-              <DrawerTitle className="text-foreground">Preprocessor Settings</DrawerTitle>
-              <DrawerDescription className="text-muted-foreground">
-                Configure global settings for the image preprocessor.
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="grid gap-4 p-4">
-              <div className="grid gap-2">
-                <Label htmlFor="image-dir" className="text-foreground">Image Directory</Label>
-                <Input
-                  id="image-dir"
-                  type="text"
-                  placeholder="server_data/image_samples"
-                  value={imageDir}
-                  onChange={(e) => setImageDir(e.target.value)}
-                  className="text-foreground"
-                />
+              <DrawerHeader>
+                <DrawerTitle className="text-foreground">Preprocessor Settings</DrawerTitle>
+                <DrawerDescription className="text-muted-foreground">
+                  Configure global settings for the image preprocessor.
+                </DrawerDescription>
+              </DrawerHeader>
+              <div className="grid gap-4 p-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="image-dir" className="text-foreground">Image Directory</Label>
+                  <Input
+                    id="image-dir"
+                    type="text"
+                    placeholder="server_data/image_samples"
+                    value={imageDir}
+                    onChange={(e) => setImageDir(e.target.value)}
+                    className="text-foreground"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="crop-image-dir" className="text-foreground">Crop Image Directory</Label>
+                  <Input
+                    id="crop-image-dir"
+                    type="text"
+                    placeholder="server_data/cropped_images"
+                    value={cropImageDir}
+                    onChange={(e) => setCropImageDir(e.target.value)}
+                    className="text-foreground"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="save-dir" className="text-foreground">Save Directory</Label>
+                  <Input
+                    id="save-dir"
+                    type="text"
+                    placeholder="server_data/transformed_images"
+                    value={saveDir}
+                    onChange={(e) => setSaveDir(e.target.value)}
+                    className="text-foreground"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="batch-size" className="text-foreground">Batch Size</Label>
+                  <Input
+                    id="batch-size"
+                    type="number"
+                    value={batchSize}
+                    onChange={(e) => setBatchSize(Number(e.target.value))}
+                    min={1}
+                    className="text-foreground"
+                  />
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="crop-image-dir" className="text-foreground">Crop Image Directory</Label>
-                <Input
-                  id="crop-image-dir"
-                  type="text"
-                  placeholder="server_data/cropped_images"
-                  value={cropImageDir}
-                  onChange={(e) => setCropImageDir(e.target.value)}
-                  className="text-foreground"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="save-dir" className="text-foreground">Save Directory</Label>
-                <Input
-                  id="save-dir"
-                  type="text"
-                  placeholder="server_data/transformed_images"
-                  value={saveDir}
-                  onChange={(e) => setSaveDir(e.target.value)}
-                  className="text-foreground"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="batch-size" className="text-foreground">Batch Size</Label>
-                <Input
-                  id="batch-size"
-                  type="number"
-                  value={batchSize}
-                  onChange={(e) => setBatchSize(Number(e.target.value))}
-                  min={1}
-                  className="text-foreground"
-                />
-              </div>
-            </div>
-          </DrawerContent>
+            </DrawerContent>
           </Drawer>
         </header>
         <main className="flex flex-1 overflow-hidden">
@@ -831,9 +830,9 @@ export default function SatelliteImagePreprocessor() {
                 <div className="flex-1 overflow-auto p-4">
                   <form className="grid gap-4">
                     <div className="grid gap-2">
-                    <Label htmlFor="image-upload" className="text-foreground">Upload Images</Label>
+                      <Label htmlFor="image-upload" className="text-foreground">Upload Images</Label>
                       <div className="flex items-center gap-2">
-                      <Input
+                        <Input
                           id="image-upload"
                           type="file"
                           multiple
@@ -888,7 +887,7 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-cropping" checked={enableCropping} onCheckedChange={(checked) => setEnableCropping(checked)}/>
+                              <Switch id="enable-cropping" checked={enableCropping} onCheckedChange={(checked) => setEnableCropping(checked)} />
                               <Label htmlFor="enable-cropping" className="text-foreground">Enable Cropping</Label>
                             </div>
                             <div className="grid gap-2">
@@ -903,7 +902,7 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-resize" checked={enableResize} onCheckedChange={(checked) => setEnableResize(checked)}/>
+                              <Switch id="enable-resize" checked={enableResize} onCheckedChange={(checked) => setEnableResize(checked)} />
                               <Label htmlFor="enable-resize" className="text-foreground">Enable Resize</Label>
                             </div>
                             <div className="grid gap-2">
@@ -918,23 +917,23 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="visualize-image-sample" checked={visualizeImageSample} onCheckedChange={(checked) => setVisualizeImageSample(checked)}/>
+                              <Switch id="visualize-image-sample" checked={visualizeImageSample} onCheckedChange={(checked) => setVisualizeImageSample(checked)} />
                               <Label htmlFor="visualize-image-sample" className="text-foreground">Visualize Image Sample</Label>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Switch id="visualize-transformations" checked={visualizeTransformations} onCheckedChange={(checked) => setVisualizeTransformations(checked)}/>
+                              <Switch id="visualize-transformations" checked={visualizeTransformations} onCheckedChange={(checked) => setVisualizeTransformations(checked)} />
                               <Label htmlFor="visualize-transformations" className="text-foreground">Visualize Transformations</Label>
                             </div>
                             <div className="grid gap-2">
                               <Label htmlFor="num-transformed-visualizations" className="text-foreground">Number of Transformed Visualizations</Label>
-                              <Input id="num-transformed-visualizations" type="number" min={1} className="text-foreground" value={numTransformedVisualizations} onChange={(e) => setNumTransformedVisualizations(Number(e.target.value))}/>
+                              <Input id="num-transformed-visualizations" type="number" min={1} className="text-foreground" value={numTransformedVisualizations} onChange={(e) => setNumTransformedVisualizations(Number(e.target.value))} />
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Switch id="visualize-class-distribution" checked={visualizeClassDistribution} onCheckedChange={(checked) => setVisualizeClassDistribution(checked)}/>
+                              <Switch id="visualize-class-distribution" checked={visualizeClassDistribution} onCheckedChange={(checked) => setVisualizeClassDistribution(checked)} />
                               <Label htmlFor="visualize-class-distribution" className="text-foreground">Visualize Class Distribution</Label>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Switch id="visualize-map" checked={visualizeMap} onCheckedChange={(checked) => setVisualizeMap(checked)}/>
+                              <Switch id="visualize-map" checked={visualizeMap} onCheckedChange={(checked) => setVisualizeMap(checked)} />
                               <Label htmlFor="visualize-map" className="text-foreground">Visualize Map</Label>
                             </div>
                           </div>
@@ -953,7 +952,7 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-horizontal-flip" checked={enableHorizontalFlip} onCheckedChange={(checked) => setEnableHorizontalFlip(checked)}/>
+                              <Switch id="enable-horizontal-flip" checked={enableHorizontalFlip} onCheckedChange={(checked) => setEnableHorizontalFlip(checked)} />
                               <Label htmlFor="enable-horizontal-flip" className="text-foreground">Enable Horizontal Flip</Label>
                             </div>
                             <div className="grid gap-2">
@@ -982,7 +981,7 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-vertical-flip" checked={enableVerticalFlip} onCheckedChange={(checked) => setEnableVerticalFlip(checked)}/>
+                              <Switch id="enable-vertical-flip" checked={enableVerticalFlip} onCheckedChange={(checked) => setEnableVerticalFlip(checked)} />
                               <Label htmlFor="enable-vertical-flip" className="text-foreground">Enable Vertical Flip</Label>
                             </div>
                             <div className="grid gap-2">
@@ -1018,7 +1017,7 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-color-jitter" checked={enableColorJitter} onCheckedChange={(checked) => setEnableColorJitter(checked)}/>
+                              <Switch id="enable-color-jitter" checked={enableColorJitter} onCheckedChange={(checked) => setEnableColorJitter(checked)} />
                               <Label htmlFor="enable-color-jitter" className="text-foreground">Enable Color Jitter</Label>
                             </div>
                             <div className="grid gap-2">
@@ -1146,7 +1145,7 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-rotation" checked={enableRotation} onCheckedChange={(checked) => setEnableRotation(checked)}/>
+                              <Switch id="enable-rotation" checked={enableRotation} onCheckedChange={(checked) => setEnableRotation(checked)} />
                               <Label htmlFor="enable-rotation" className="text-foreground">Enable Rotation</Label>
                             </div>
                             <div className="grid gap-2">
@@ -1228,7 +1227,7 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-random-resized-crop" checked={enableRandomResizedCrop} onCheckedChange={(checked) => setEnableRandomResizedCrop(checked)}/>
+                              <Switch id="enable-random-resized-crop" checked={enableRandomResizedCrop} onCheckedChange={(checked) => setEnableRandomResizedCrop(checked)} />
                               <Label htmlFor="enable-random-resized-crop" className="text-foreground">Enable Random Resized Crop</Label>
                             </div>
                             <div className="grid gap-2">
@@ -1308,164 +1307,164 @@ export default function SatelliteImagePreprocessor() {
                       <AccordionItem value="random-affine">
                         <AccordionTrigger className="text-foreground">Random Affine</AccordionTrigger>
                         <AccordionContent>
-                            <div className="grid gap-4">
-                                <div className="flex items-center space-x-2">
-                                    <Switch 
-                                        id="enable-random-affine" 
-                                        checked={enableRandomAffine} 
-                                        onCheckedChange={(checked) => setEnableRandomAffine(checked)}
-                                    />
-                                    <Label htmlFor="enable-random-affine" className="text-foreground">Enable Random Affine</Label>
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="random-affine-probability" className="text-foreground">
-                                        Probability: {randomAffineProbability.toFixed(2)}
-                                    </Label>
-                                    <div className="flex items-center gap-2">
-                                        <Slider
-                                            id="random-affine-probability"
-                                            min={0}
-                                            max={1}
-                                            step={0.01}
-                                            value={[randomAffineProbability]}
-                                            onValueChange={(value) => setRandomAffineProbability(value[0])}
-                                            className="flex-grow"
-                                        />
-                                        <Input
-                                            type="number"
-                                            value={randomAffineProbability}
-                                            onChange={(e) => setRandomAffineProbability(Number(e.target.value))}
-                                            step={0.01}
-                                            min={0}
-                                            max={1}
-                                            className="w-20 text-foreground"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="affine-degrees" className="text-foreground">Degrees: {affineDegrees}°</Label>
-                                    <div className="flex items-center gap-2">
-                                        <Slider
-                                            id="affine-degrees"
-                                            min={0}
-                                            max={180}
-                                            step={1}
-                                            value={[affineDegrees]}
-                                            onValueChange={(value) => setAffineDegrees(value[0])}
-                                            className="flex-grow"
-                                        />
-                                        <Input
-                                            type="number"
-                                            value={affineDegrees}
-                                            onChange={(e) => setAffineDegrees(Number(e.target.value))}
-                                            step={1}
-                                            min={0}
-                                            max={180}
-                                            className="w-20 text-foreground"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="affine-translate-x" className="text-foreground">Translate X: {affineTranslateX.toFixed(2)}</Label>
-                                    <div className="flex items-center gap-2">
-                                        <Slider
-                                            id="affine-translate-x"
-                                            min={0}
-                                            max={1}
-                                            step={0.01}
-                                            value={[affineTranslateX]}
-                                            onValueChange={(value) => setAffineTranslateX(value[0])}
-                                            className="flex-grow"
-                                        />
-                                        <Input
-                                            type="number"
-                                            value={affineTranslateX}
-                                            onChange={(e) => setAffineTranslateX(Number(e.target.value))}
-                                            step={0.01}
-                                            min={0}
-                                            max={1}
-                                            className="w-20 text-foreground"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="affine-translate-y" className="text-foreground">Translate Y: {affineTranslateY.toFixed(2)}</Label>
-                                    <div className="flex items-center gap-2">
-                                        <Slider
-                                            id="affine-translate-y"
-                                            min={0}
-                                            max={1}
-                                            step={0.01}
-                                            value={[affineTranslateY]}
-                                            onValueChange={(value) => setAffineTranslateY(value[0])}
-                                            className="flex-grow"
-                                        />
-                                        <Input
-                                            type="number"
-                                            value={affineTranslateY}
-                                            onChange={(e) => setAffineTranslateY(Number(e.target.value))}
-                                            step={0.01}
-                                            min={0}
-                                            max={1}
-                                            className="w-20 text-foreground"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="grid gap-2">
-                                  <Label htmlFor="affine-scale-x" className="text-foreground">Scale X: {affineScaleX.toFixed(2)}</Label>
-                                  <div className="flex items-center gap-2">
-                                      <Slider
-                                          id="affine-scale-x"
-                                          min={0.5}
-                                          max={1.5}
-                                          step={0.01}
-                                          value={[affineScaleX]}
-                                          onValueChange={(value) => setAffineScaleX(value[0])}
-                                          className="flex-grow"
-                                      />
-                                      <Input
-                                          type="number"
-                                          value={affineScaleX}
-                                          onChange={(e) => setAffineScaleX(Number(e.target.value))}
-                                          step={0.01}
-                                          min={0.5}
-                                          max={1.5}
-                                          className="w-20 text-foreground"
-                                      />
-                                  </div>
-                              </div>
-                              <div className="grid gap-2">
-                                  <Label htmlFor="affine-scale-y" className="text-foreground">Scale Y: {affineScaleY.toFixed(2)}</Label>
-                                  <div className="flex items-center gap-2">
-                                      <Slider
-                                          id="affine-scale-y"
-                                          min={0.5}
-                                          max={1.5}
-                                          step={0.01}
-                                          value={[affineScaleY]}
-                                          onValueChange={(value) => setAffineScaleY(value[0])}
-                                          className="flex-grow"
-                                      />
-                                      <Input
-                                          type="number"
-                                          value={affineScaleY}
-                                          onChange={(e) => setAffineScaleY(Number(e.target.value))}
-                                          step={0.01}
-                                          min={0.5}
-                                          max={1.5}
-                                          className="w-20 text-foreground"
-                                      />
-                                  </div>
-                                </div>
+                          <div className="grid gap-4">
+                            <div className="flex items-center space-x-2">
+                              <Switch
+                                id="enable-random-affine"
+                                checked={enableRandomAffine}
+                                onCheckedChange={(checked) => setEnableRandomAffine(checked)}
+                              />
+                              <Label htmlFor="enable-random-affine" className="text-foreground">Enable Random Affine</Label>
                             </div>
+                            <div className="grid gap-2">
+                              <Label htmlFor="random-affine-probability" className="text-foreground">
+                                Probability: {randomAffineProbability.toFixed(2)}
+                              </Label>
+                              <div className="flex items-center gap-2">
+                                <Slider
+                                  id="random-affine-probability"
+                                  min={0}
+                                  max={1}
+                                  step={0.01}
+                                  value={[randomAffineProbability]}
+                                  onValueChange={(value) => setRandomAffineProbability(value[0])}
+                                  className="flex-grow"
+                                />
+                                <Input
+                                  type="number"
+                                  value={randomAffineProbability}
+                                  onChange={(e) => setRandomAffineProbability(Number(e.target.value))}
+                                  step={0.01}
+                                  min={0}
+                                  max={1}
+                                  className="w-20 text-foreground"
+                                />
+                              </div>
+                            </div>
+                            <div className="grid gap-2">
+                              <Label htmlFor="affine-degrees" className="text-foreground">Degrees: {affineDegrees}°</Label>
+                              <div className="flex items-center gap-2">
+                                <Slider
+                                  id="affine-degrees"
+                                  min={0}
+                                  max={180}
+                                  step={1}
+                                  value={[affineDegrees]}
+                                  onValueChange={(value) => setAffineDegrees(value[0])}
+                                  className="flex-grow"
+                                />
+                                <Input
+                                  type="number"
+                                  value={affineDegrees}
+                                  onChange={(e) => setAffineDegrees(Number(e.target.value))}
+                                  step={1}
+                                  min={0}
+                                  max={180}
+                                  className="w-20 text-foreground"
+                                />
+                              </div>
+                            </div>
+                            <div className="grid gap-2">
+                              <Label htmlFor="affine-translate-x" className="text-foreground">Translate X: {affineTranslateX.toFixed(2)}</Label>
+                              <div className="flex items-center gap-2">
+                                <Slider
+                                  id="affine-translate-x"
+                                  min={0}
+                                  max={1}
+                                  step={0.01}
+                                  value={[affineTranslateX]}
+                                  onValueChange={(value) => setAffineTranslateX(value[0])}
+                                  className="flex-grow"
+                                />
+                                <Input
+                                  type="number"
+                                  value={affineTranslateX}
+                                  onChange={(e) => setAffineTranslateX(Number(e.target.value))}
+                                  step={0.01}
+                                  min={0}
+                                  max={1}
+                                  className="w-20 text-foreground"
+                                />
+                              </div>
+                            </div>
+                            <div className="grid gap-2">
+                              <Label htmlFor="affine-translate-y" className="text-foreground">Translate Y: {affineTranslateY.toFixed(2)}</Label>
+                              <div className="flex items-center gap-2">
+                                <Slider
+                                  id="affine-translate-y"
+                                  min={0}
+                                  max={1}
+                                  step={0.01}
+                                  value={[affineTranslateY]}
+                                  onValueChange={(value) => setAffineTranslateY(value[0])}
+                                  className="flex-grow"
+                                />
+                                <Input
+                                  type="number"
+                                  value={affineTranslateY}
+                                  onChange={(e) => setAffineTranslateY(Number(e.target.value))}
+                                  step={0.01}
+                                  min={0}
+                                  max={1}
+                                  className="w-20 text-foreground"
+                                />
+                              </div>
+                            </div>
+                            <div className="grid gap-2">
+                              <Label htmlFor="affine-scale-x" className="text-foreground">Scale X: {affineScaleX.toFixed(2)}</Label>
+                              <div className="flex items-center gap-2">
+                                <Slider
+                                  id="affine-scale-x"
+                                  min={0.5}
+                                  max={1.5}
+                                  step={0.01}
+                                  value={[affineScaleX]}
+                                  onValueChange={(value) => setAffineScaleX(value[0])}
+                                  className="flex-grow"
+                                />
+                                <Input
+                                  type="number"
+                                  value={affineScaleX}
+                                  onChange={(e) => setAffineScaleX(Number(e.target.value))}
+                                  step={0.01}
+                                  min={0.5}
+                                  max={1.5}
+                                  className="w-20 text-foreground"
+                                />
+                              </div>
+                            </div>
+                            <div className="grid gap-2">
+                              <Label htmlFor="affine-scale-y" className="text-foreground">Scale Y: {affineScaleY.toFixed(2)}</Label>
+                              <div className="flex items-center gap-2">
+                                <Slider
+                                  id="affine-scale-y"
+                                  min={0.5}
+                                  max={1.5}
+                                  step={0.01}
+                                  value={[affineScaleY]}
+                                  onValueChange={(value) => setAffineScaleY(value[0])}
+                                  className="flex-grow"
+                                />
+                                <Input
+                                  type="number"
+                                  value={affineScaleY}
+                                  onChange={(e) => setAffineScaleY(Number(e.target.value))}
+                                  step={0.01}
+                                  min={0.5}
+                                  max={1.5}
+                                  className="w-20 text-foreground"
+                                />
+                              </div>
+                            </div>
+                          </div>
                         </AccordionContent>
-                    </AccordionItem>
+                      </AccordionItem>
                       <AccordionItem value="grayscale-blur">
                         <AccordionTrigger className="text-foreground">Grayscale & Blur</AccordionTrigger>
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-random-grayscale" checked={enableRandomGrayscale} onCheckedChange={(checked) => setEnableRandomGrayscale(checked)}/>
+                              <Switch id="enable-random-grayscale" checked={enableRandomGrayscale} onCheckedChange={(checked) => setEnableRandomGrayscale(checked)} />
                               <Label htmlFor="enable-random-grayscale" className="text-foreground">Enable Random Grayscale</Label>
                             </div>
                             <div className="grid gap-2">
@@ -1494,7 +1493,7 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-gaussian-blur" checked={enableGaussianBlur} onCheckedChange={(checked) => setEnableGaussianBlur(checked)}/>
+                              <Switch id="enable-gaussian-blur" checked={enableGaussianBlur} onCheckedChange={(checked) => setEnableGaussianBlur(checked)} />
                               <Label htmlFor="enable-gaussian-blur" className="text-foreground">Enable Gaussian Blur</Label>
                             </div>
                             <div className="grid gap-2">
@@ -1557,9 +1556,9 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch 
-                                id="enable-normalization" 
-                                checked={enableNormalization} 
+                              <Switch
+                                id="enable-normalization"
+                                checked={enableNormalization}
                                 onCheckedChange={(checked) => setEnableNormalization(checked)}
                               />
                               <Label htmlFor="enable-normalization" className="text-foreground">Enable Normalization</Label>
@@ -1570,7 +1569,7 @@ export default function SatelliteImagePreprocessor() {
                     </Accordion>
                     <div className="grid gap-4">
                       <div className="flex items-center space-x-2">
-                        <Switch id="save-transformed" checked={saveTransformed} onCheckedChange={(checked) => setSaveTransformed(checked)}/>
+                        <Switch id="save-transformed" checked={saveTransformed} onCheckedChange={(checked) => setSaveTransformed(checked)} />
                         <Label htmlFor="save-transformed" className="text-foreground">Save Transformed Images</Label>
                       </div>
                       <div className="grid gap-2">
@@ -1589,222 +1588,173 @@ export default function SatelliteImagePreprocessor() {
                   <p className="mt-2 text-center">{status} - {progress}%</p>
                 </div>
               )}
-                <Button className="w-full gap-2" onClick={handleRunPipeline} disabled={!selectedGeojsonFilename}>
-                  <Play className="h-4 w-4" />
-                  Run Preprocessing Pipeline
-                </Button>
+              <Button className="w-full gap-2" onClick={handleRunPipeline} disabled={!selectedGeojsonFilename}>
+                <Play className="h-4 w-4" />
+                Run Preprocessing Pipeline
+              </Button>
               {status && !isPolling && <p className="mt-2 text-center">{status}</p>}
             </div>
           </div>
           <div className="relative flex flex-1 flex-col h-full overflow-hidden">
             <div className="flex-1 overflow-auto p-4">
-              <div className="relative aspect-square w-full overflow-hidden rounded-lg border bg-muted">
-                <Badge
-                  variant="secondary"
-                  className="absolute left-2 top-2 z-10"
-                >
-                  Original
-                </Badge>
-                {selectedImage ? (
-                  <img
-                    alt="Uploaded Satellite Image"
-                    className="h-full w-full object-cover"
-                    src={selectedImage}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-muted-foreground">
-                    No image uploaded
-                  </div>
-                )}
-              </div>
-{/* Image Browser */}
-<div className="p-4">
-  <h2 className="text-xl font-semibold mb-4">Uploaded Images</h2>
-  <Input
-    placeholder="Search images..."
-    value={searchQuery}
-    onChange={(e) => {
-      setSearchQuery(e.target.value)
-    }}
-    className="mb-4"
-  />
-  {isLoading && <div className="text-center">Loading...</div>}
-  {errorMessage && <div className="text-red-500">{errorMessage}</div>}
-
-  <Table>
-    <TableHeader>
-      <TableRow>
-        <TableHead>Thumbnail</TableHead>
-        <TableHead>Name</TableHead>
-        <TableHead>Size</TableHead>
-        <TableHead>Date Modified</TableHead>
-        <TableHead>Actions</TableHead>
-      </TableRow>
-    </TableHeader>
-    <TableBody>
-      {uploadedImages.map((image) => (
-        <TableRow key={image.filename}>
-          <TableCell>
-            <Dialog>
-              <DialogTrigger asChild>
-                <img
-                  alt={image.filename}
-                  src={image.thumbnail_url}
-                  className="h-16 w-16 object-cover rounded cursor-pointer"
-                  onClick={() => {
-                    setSelectedImageId(image.filename)
-                    setSelectedImage(image.image_url)
+              {/* Image Browser */}
+              <div className="p-4">
+                <h2 className="text-xl font-semibold mb-4">Uploaded Images</h2>
+                <Input
+                  placeholder="Search images..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value)
                   }}
+                  className="mb-4"
                 />
-              </DialogTrigger>
-              <DialogContent>
-                <img
-                  alt={image.filename}
-                  src={image.image_url}
-                  className="w-full h-auto"
+                {isLoading && <div className="text-center">Loading...</div>}
+                {errorMessage && <div className="text-red-500">{errorMessage}</div>}
+
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Thumbnail</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Size</TableHead>
+                      <TableHead>Date Modified</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {uploadedImages.map((image) => (
+                      <TableRow key={image.filename}>
+                        <TableCell>
+                          <Dialog>
+                            <DialogTrigger asChild>
+                              <img
+                                alt={image.filename}
+                                src={image.thumbnail_url}
+                                className="h-16 w-16 object-cover rounded cursor-pointer"
+                                onClick={() => {
+                                  setSelectedImageId(image.filename)
+                                  setSelectedImage(image.image_url)
+                                }}
+                              />
+                            </DialogTrigger>
+                            <DialogContent>
+                              <img
+                                alt={image.filename}
+                                src={image.image_url}
+                                className="w-full h-auto"
+                              />
+                            </DialogContent>
+                          </Dialog>
+                        </TableCell>
+                        <TableCell>{image.filename}</TableCell>
+                        <TableCell>{formatFileSize(image.file_size)}</TableCell>
+                        <TableCell>{formatDate(image.file_modified_time)}</TableCell>
+                        <TableCell>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon">
+                                <Trash className="h-4 w-4 text-red-500" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Are you sure you want to delete this image?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This action cannot be undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <div className="flex justify-end space-x-2">
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => deleteImage(image.filename)}>Delete</AlertDialogAction>
+                              </div>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+
+                {/* Pagination Controls */}
+                <div className="flex justify-between items-center mt-4">
+                  <Pagination
+                    currentPage={currentPage}
+                    totalPages={Math.ceil(totalImages / 20)}
+                    onPageChange={(page) => fetchUploadedImages(page)}
+                  />
+                </div>
+              </div>
+
+              {/* GeoJSON Browser */}
+              <div className="p-4">
+                <h2 className="text-xl font-semibold mb-4">Uploaded GeoJSON Files</h2>
+                <Input
+                  placeholder="Search GeoJSON files..."
+                  value={geojsonSearchQuery}
+                  onChange={(e) => {
+                    setGeojsonSearchQuery(e.target.value);
+                  }}
+                  className="mb-4"
                 />
-              </DialogContent>
-            </Dialog>
-          </TableCell>
-          <TableCell>{image.filename}</TableCell>
-          <TableCell>{formatFileSize(image.file_size)}</TableCell>
-          <TableCell>{formatDate(image.file_modified_time)}</TableCell>
-          <TableCell>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="ghost" size="icon">
-                  <Trash className="h-4 w-4 text-red-500" />
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Are you sure you want to delete this image?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This action cannot be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <div className="flex justify-end space-x-2">
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => deleteImage(image.filename)}>Delete</AlertDialogAction>
+                {isGeojsonLoading && <div className="text-center">Loading...</div>}
+                {geojsonErrorMessage && <div className="text-red-500">{geojsonErrorMessage}</div>}
+
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Size</TableHead>
+                      <TableHead>Date Modified</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {geojsonFiles.map((file) => (
+                      <TableRow
+                        key={file.filename}
+                        className={`cursor-pointer ${selectedGeojsonFilename === file.filename ? ' font-semibold' : ''
+                          }`}
+                        onClick={() => setSelectedGeojsonFilename(file.filename)}>
+                        <TableCell>{file.filename}</TableCell>
+                        <TableCell>{formatFileSize(file.file_size)}</TableCell>
+                        <TableCell>{formatDate(file.file_modified_time)}</TableCell>
+                        <TableCell>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon">
+                                <Trash className="h-4 w-4 text-red-500" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Are you sure you want to delete this file?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This action cannot be undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <div className="flex justify-end space-x-2">
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => deleteGeojsonFile(file.filename)}>Delete</AlertDialogAction>
+                              </div>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+
+                {/* Pagination Controls */}
+                <div className="flex justify-between items-center mt-4">
+                  <Pagination
+                    currentPage={currentGeojsonPage}
+                    totalPages={Math.ceil(totalGeojsonFiles / 20)}
+                    onPageChange={(page) => fetchUploadedGeojsonFiles(page)}
+                  />
                 </div>
-              </AlertDialogContent>
-            </AlertDialog>
-          </TableCell>
-        </TableRow>
-      ))}
-    </TableBody>
-  </Table>
-
-  {/* Pagination Controls */}
-  <div className="flex justify-between items-center mt-4">
-    <Pagination
-      currentPage={currentPage}
-      totalPages={Math.ceil(totalImages / 20)}
-      onPageChange={(page) => fetchUploadedImages(page)}
-    />
-  </div>
-</div>
-
-{/* GeoJSON Browser */}
-<div className="p-4">
-  <h2 className="text-xl font-semibold mb-4">Uploaded GeoJSON Files</h2>
-  <Input
-    placeholder="Search GeoJSON files..."
-    value={geojsonSearchQuery}
-    onChange={(e) => {
-      setGeojsonSearchQuery(e.target.value);
-    }}
-    className="mb-4"
-  />
-  {isGeojsonLoading && <div className="text-center">Loading...</div>}
-  {geojsonErrorMessage && <div className="text-red-500">{geojsonErrorMessage}</div>}
-
-  <Table>
-    <TableHeader>
-      <TableRow>
-        <TableHead>Name</TableHead>
-        <TableHead>Size</TableHead>
-        <TableHead>Date Modified</TableHead>
-        <TableHead>Actions</TableHead>
-      </TableRow>
-    </TableHeader>
-    <TableBody>
-      {geojsonFiles.map((file) => (
-        <TableRow
-        key={file.filename}
-        className={`cursor-pointer ${
-          selectedGeojsonFilename === file.filename ? ' font-semibold' : ''
-        }`}
-        onClick={() => setSelectedGeojsonFilename(file.filename)}>
-      <TableCell>{file.filename}</TableCell>
-      <TableCell>{formatFileSize(file.file_size)}</TableCell>
-      <TableCell>{formatDate(file.file_modified_time)}</TableCell>
-          <TableCell>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="ghost" size="icon">
-                  <Trash className="h-4 w-4 text-red-500" />
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Are you sure you want to delete this file?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This action cannot be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <div className="flex justify-end space-x-2">
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => deleteGeojsonFile(file.filename)}>Delete</AlertDialogAction>
-                </div>
-              </AlertDialogContent>
-            </AlertDialog>
-          </TableCell>
-        </TableRow>
-      ))}
-    </TableBody>
-  </Table>
-
-  {/* Pagination Controls */}
-  <div className="flex justify-between items-center mt-4">
-    <Pagination
-      currentPage={currentGeojsonPage}
-      totalPages={Math.ceil(totalGeojsonFiles / 20)}
-      onPageChange={(page) => fetchUploadedGeojsonFiles(page)}
-    />
-  </div>
-</div>
-              <div className="p-4 overflow-auto">
-                {visualizeImageSample && selectedImageId && (
-                  <div className="mb-8">
-                    <h2 className="text-xl font-semibold mb-4">Image with Bounding Boxes</h2>
-                    <ImageWithBoundingBoxes imageId={selectedImageId} showClassLabels={showClassLabels} geojsonFilename={selectedGeojsonFilename}/>
-                  </div>
-                )}
-
-                {visualizeTransformations && (
-                  <div className="mb-8">
-                    <h2 className="text-xl font-semibold mb-4">Transformations Visualization</h2>
-                    <TransformationsVisualization />
-                  </div>
-                )}
-
-                {visualizeClassDistribution && (
-                  <div className="mb-8">
-                    <h2 className="text-xl font-semibold mb-4">Class Distribution</h2>
-                    <ClassDistributionPlot />
-                  </div>
-                )}
-
-                {visualizeMap && (
-                  <div className="mb-8">
-                    <h2 className="text-xl font-semibold mb-4">Geographical Map</h2>
-                    <MapVisualization />
-                  </div>
-                )}
               </div>
             </div>
-            
+
             <div className="border-t p-4">
               <div className="flex items-center justify-between">
                 <Button variant="outline" size="sm" className="gap-1.5">
