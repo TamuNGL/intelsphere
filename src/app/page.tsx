@@ -161,9 +161,6 @@ export default function SatelliteImagePreprocessor() {
 
   const [geojsonFile, setGeojsonFile] = useState<File | null>(null);
 
-  const [imageDir, setImageDir] = useLocalStorage<string>("imageDir", "server_data/image_samples");
-  const [cropImageDir, setCropImageDir] = useLocalStorage<string>("cropImageDir", "server_data/cropped_images");
-  const [saveDir, setSaveDir] = useLocalStorage<string>("saveDir", "server_data/transformed_images");
   const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
 
   const [imageFiles, setImageFiles] = useState<FileList | null>(null)
@@ -524,9 +521,6 @@ export default function SatelliteImagePreprocessor() {
       };
 
       const config: Configuration = {
-        image_dir: imageDir,
-        crop_image_dir: cropImageDir,
-        save_dir: saveDir,
         batch_size: batchSize,
         enable_cropping: enableCropping,
         crop_size: cropSize,
@@ -771,39 +765,6 @@ export default function SatelliteImagePreprocessor() {
                 </DrawerDescription>
               </DrawerHeader>
               <div className="grid gap-4 p-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="image-dir" className="text-foreground">Image Directory</Label>
-                  <Input
-                    id="image-dir"
-                    type="text"
-                    placeholder="server_data/image_samples"
-                    value={imageDir}
-                    onChange={(e) => setImageDir(e.target.value)}
-                    className="text-foreground"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="crop-image-dir" className="text-foreground">Crop Image Directory</Label>
-                  <Input
-                    id="crop-image-dir"
-                    type="text"
-                    placeholder="server_data/cropped_images"
-                    value={cropImageDir}
-                    onChange={(e) => setCropImageDir(e.target.value)}
-                    className="text-foreground"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="save-dir" className="text-foreground">Save Directory</Label>
-                  <Input
-                    id="save-dir"
-                    type="text"
-                    placeholder="server_data/transformed_images"
-                    value={saveDir}
-                    onChange={(e) => setSaveDir(e.target.value)}
-                    className="text-foreground"
-                  />
-                </div>
                 <div className="grid gap-2">
                   <Label htmlFor="batch-size" className="text-foreground">Batch Size</Label>
                   <Input
@@ -1588,7 +1549,7 @@ export default function SatelliteImagePreprocessor() {
                   <p className="mt-2 text-center">{status} - {progress}%</p>
                 </div>
               )}
-              <Button className="w-full gap-2" onClick={handleRunPipeline} disabled={!selectedGeojsonFilename}>
+              <Button className="w-full gap-2" onClick={handleRunPipeline} disabled={uploadedImages.length === 0 || !selectedGeojsonFilename}>
                 <Play className="h-4 w-4" />
                 Run Preprocessing Pipeline
               </Button>
