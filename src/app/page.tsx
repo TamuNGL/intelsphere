@@ -560,10 +560,12 @@ export default function SatelliteImagePreprocessor() {
   };
 
   const handleRunPipeline = async () => {
-    await configurePreprocessor()
-    await runPreprocessing()
-  }
-
+    await configurePreprocessor();
+    await runPreprocessing();
+    await fetchUploadedImages();  // Refresh uploaded images
+    await fetchUploadedGeojsonFiles();  // Refresh GeoJSON files
+    await fetchPreprocessedImages();  // Refresh preprocessed images
+  };
 
   // Function to fetch the current status and progress
   const fetchStatus = async () => {
