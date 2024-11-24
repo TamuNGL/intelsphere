@@ -563,9 +563,13 @@ export default function SatelliteImagePreprocessor() {
   const handleRunPipeline = async () => {
     await configurePreprocessor();
     await runPreprocessing();
-    await fetchUploadedImages();  // Refresh uploaded images
-    await fetchUploadedGeojsonFiles();  // Refresh GeoJSON files
-    await fetchPreprocessedImages();  // Refresh preprocessed images
+
+    // Clear existing thumbnail URLs and preprocessed images
+    setThumbnailUrls([]);
+    setPreprocessedImages([]);
+
+    // Start polling for status updates
+    startPolling();
   };
 
   // Function to fetch the current status and progress
@@ -588,6 +592,9 @@ export default function SatelliteImagePreprocessor() {
           pollingIntervalRef.current = null;
         }
         setIsPolling(false);
+
+        // Fetch preprocessed images to update thumbnails
+        await fetchPreprocessedImages();
       }
     } catch (error) {
       console.error('Error fetching status:', error);
@@ -800,6 +807,12 @@ export default function SatelliteImagePreprocessor() {
       console.error('Error downloading preprocessed image:', error);
     }
   };
+
+  // Ensure that thumbnail URLs are updated when preprocessedImages state changes
+  useEffect(() => {
+    const updatedThumbnails = preprocessedImages.map(image => `http://localhost:8000/static/thumbnails/${image.filename}`);
+    setThumbnailUrls(updatedThumbnails);
+  }, [preprocessedImages]);
 
   return (
     <div className="grid h-screen w-full pl-[56px] bg-background text-foreground relative overflow-hidden">
