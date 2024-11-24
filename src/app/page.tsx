@@ -28,6 +28,7 @@ import {
   Play,
   Moon,
   ScanEye,
+  Download,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -635,6 +636,113 @@ export default function SatelliteImagePreprocessor() {
     }
   };
 
+  const deleteAllImages = async () => {
+    try {
+      await axios.delete('http://localhost:8000/delete-all-images/');
+      fetchUploadedImages(currentPage);
+    } catch (error) {
+      console.error('Error deleting all images:', error);
+    }
+  };
+
+  const deleteAllGeojsonFiles = async () => {
+    try {
+      await axios.delete('http://localhost:8000/delete-all-geojson/');
+      fetchUploadedGeojsonFiles(currentGeojsonPage);
+    } catch (error) {
+      console.error('Error deleting all GeoJSON files:', error);
+    }
+  };
+
+  const deleteAllPreprocessedImages = async () => {
+    try {
+      await axios.delete('http://localhost:8000/delete-all-preprocessed-images/');
+      fetchPreprocessedImages(currentPreprocessedPage);
+    } catch (error) {
+      console.error('Error deleting all preprocessed images:', error);
+    }
+  };
+
+  const downloadAllImages = async () => {
+    try {
+      const response = await axios.get('http://localhost:8000/download-all-images/', {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'all_images.zip');
+      document.body.appendChild(link);
+      link.click();
+    } catch (error) {
+      console.error('Error downloading all images:', error);
+    }
+  };
+
+  const downloadAllGeojsonFiles = async () => {
+    try {
+      const response = await axios.get('http://localhost:8000/download-all-geojson/', {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'all_geojson.zip');
+      document.body.appendChild(link);
+      link.click();
+    } catch (error) {
+      console.error('Error downloading all GeoJSON files:', error);
+    }
+  };
+
+  const downloadAllPreprocessedImages = async () => {
+    try {
+      const response = await axios.get('http://localhost:8000/download-all-preprocessed-images/', {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'all_preprocessed_images.zip');
+      document.body.appendChild(link);
+      link.click();
+    } catch (error) {
+      console.error('Error downloading all preprocessed images:', error);
+    }
+  };
+
+  const downloadImage = async (imageName: string) => {
+    try {
+      const response = await axios.get(`http://localhost:8000/download-image/${imageName}`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', imageName);
+      document.body.appendChild(link);
+      link.click();
+    } catch (error) {
+      console.error('Error downloading image:', error);
+    }
+  };
+
+  const downloadGeojsonFile = async (filename: string) => {
+    try {
+      const response = await axios.get(`http://localhost:8000/download-geojson/${filename}`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+    } catch (error) {
+      console.error('Error downloading GeoJSON file:', error);
+    }
+  };
+
   // State for preprocessed images
   const [preprocessedImages, setPreprocessedImages] = useState<UploadedImage[]>([]);
   const [totalPreprocessedImages, setTotalPreprocessedImages] = useState<number>(0);
@@ -666,6 +774,32 @@ export default function SatelliteImagePreprocessor() {
   useEffect(() => {
     fetchPreprocessedImages(1);
   }, [preprocessedSearchQuery]);
+
+  const deletePreprocessedImage = async (imageName: string) => {
+    try {
+      await axios.delete(`http://localhost:8000/delete-image/${imageName}`);
+      // Refresh the list after deletion
+      fetchPreprocessedImages(currentPreprocessedPage);
+    } catch (error) {
+      console.error('Error deleting preprocessed image:', error);
+    }
+  };
+
+  const downloadPreprocessedImage = async (imageName: string) => {
+    try {
+      const response = await axios.get(`http://localhost:8000/download-preprocessed-image/${imageName}`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', imageName);
+      document.body.appendChild(link);
+      link.click();
+    } catch (error) {
+      console.error('Error downloading preprocessed image:', error);
+    }
+  };
 
   return (
     <div className="grid h-screen w-full pl-[56px] bg-background text-foreground relative overflow-hidden">
@@ -841,7 +975,6 @@ export default function SatelliteImagePreprocessor() {
                         )}
                       </div>
                     </div>
-
                     <div className="grid gap-2">
                       <Label htmlFor="geojson-file" className="text-foreground">Upload GeoJSON file</Label>
                       <div className="flex items-center gap-2">
@@ -866,7 +999,6 @@ export default function SatelliteImagePreprocessor() {
                         )}
                       </div>
                     </div>
-
                     <Accordion type="single" collapsible className="w-full">
                       <AccordionItem value="cropping">
                         <AccordionTrigger className="text-foreground">Cropping</AccordionTrigger>
@@ -1576,14 +1708,22 @@ export default function SatelliteImagePreprocessor() {
               {/* Image Browser */}
               <div className="p-4">
                 <h2 className="text-xl font-semibold mb-4">Uploaded Images</h2>
-                <Input
-                  placeholder="Search images..."
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value)
-                  }}
-                  className="mb-4"
-                />
+                <div className="flex justify-between items-center mb-4">
+                  <Input
+                    placeholder="Search images..."
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value)
+                    }}
+                    className="flex-grow mr-4"
+                  />
+                  <Button variant="outline" onClick={downloadAllImages}>
+                    Download All
+                  </Button>
+                  <Button variant="destructive" onClick={deleteAllImages}>
+                    Delete All
+                  </Button>
+                </div>
                 {isLoading && <div className="text-center">Loading...</div>}
                 {errorMessage && <div className="text-red-500">{errorMessage}</div>}
 
@@ -1626,6 +1766,9 @@ export default function SatelliteImagePreprocessor() {
                         <TableCell>{formatFileSize(image.file_size)}</TableCell>
                         <TableCell>{formatDate(image.file_modified_time)}</TableCell>
                         <TableCell>
+                          <Button variant="outline" size="icon" onClick={() => downloadImage(image.filename)}>
+                            <Download className="h-4 w-4" />
+                          </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button variant="ghost" size="icon">
@@ -1664,14 +1807,22 @@ export default function SatelliteImagePreprocessor() {
               {/* GeoJSON Browser */}
               <div className="p-4">
                 <h2 className="text-xl font-semibold mb-4">GeoJSON Files</h2>
-                <Input
-                  placeholder="Search GeoJSON files..."
-                  value={geojsonSearchQuery}
-                  onChange={(e) => {
-                    setGeojsonSearchQuery(e.target.value);
-                  }}
-                  className="mb-4"
-                />
+                <div className="flex justify-between items-center mb-4">
+                  <Input
+                    placeholder="Search GeoJSON files..."
+                    value={geojsonSearchQuery}
+                    onChange={(e) => {
+                      setGeojsonSearchQuery(e.target.value);
+                    }}
+                    className="flex-grow mr-4"
+                  />
+                  <Button variant="outline" onClick={downloadAllGeojsonFiles}>
+                    Download All
+                  </Button>
+                  <Button variant="destructive" onClick={deleteAllGeojsonFiles}>
+                    Delete All
+                  </Button>
+                </div>
                 {isGeojsonLoading && <div className="text-center">Loading...</div>}
                 {geojsonErrorMessage && <div className="text-red-500">{geojsonErrorMessage}</div>}
 
@@ -1695,6 +1846,9 @@ export default function SatelliteImagePreprocessor() {
                         <TableCell>{formatFileSize(file.file_size)}</TableCell>
                         <TableCell>{formatDate(file.file_modified_time)}</TableCell>
                         <TableCell>
+                          <Button variant="outline" size="icon" onClick={() => downloadGeojsonFile(file.filename)}>
+                            <Download className="h-4 w-4" />
+                          </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button variant="ghost" size="icon">
@@ -1733,14 +1887,22 @@ export default function SatelliteImagePreprocessor() {
               {/* Preprocessed Images */}
               <div className="p-4">
                 <h2 className="text-xl font-semibold mb-4">Preprocessed Images</h2>
-                <Input
-                  placeholder="Search preprocessed images..."
-                  value={preprocessedSearchQuery}
-                  onChange={(e) => {
-                    setPreprocessedSearchQuery(e.target.value);
-                  }}
-                  className="mb-4"
-                />
+                <div className="flex justify-between items-center mb-4">
+                  <Input
+                    placeholder="Search preprocessed images..."
+                    value={preprocessedSearchQuery}
+                    onChange={(e) => {
+                      setPreprocessedSearchQuery(e.target.value);
+                    }}
+                    className="flex-grow mr-4"
+                  />
+                  <Button variant="outline" onClick={downloadAllPreprocessedImages}>
+                    Download All
+                  </Button>
+                  <Button variant="destructive" onClick={deleteAllPreprocessedImages}>
+                    Delete All
+                  </Button>
+                </div>
                 {isPreprocessedLoading && <div className="text-center">Loading...</div>}
                 {preprocessedErrorMessage && <div className="text-red-500">{preprocessedErrorMessage}</div>}
 
@@ -1751,6 +1913,7 @@ export default function SatelliteImagePreprocessor() {
                       <TableHead>Name</TableHead>
                       <TableHead>Size</TableHead>
                       <TableHead>Date Modified</TableHead>
+                      <TableHead>Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1762,6 +1925,30 @@ export default function SatelliteImagePreprocessor() {
                         <TableCell>{image.filename}</TableCell>
                         <TableCell>{formatFileSize(image.file_size)}</TableCell>
                         <TableCell>{formatDate(image.file_modified_time)}</TableCell>
+                        <TableCell>
+                          <Button variant="outline" size="icon" onClick={() => downloadPreprocessedImage(image.filename)}>
+                            <Download className="h-4 w-4" />
+                          </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon">
+                                <Trash className="h-4 w-4 text-red-500" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Are you sure you want to delete this image?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This action cannot be undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <div className="flex justify-end space-x-2">
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => deletePreprocessedImage(image.filename)}>Delete</AlertDialogAction>
+                              </div>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
