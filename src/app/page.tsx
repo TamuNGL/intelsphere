@@ -810,7 +810,7 @@ export default function SatelliteImagePreprocessor() {
 
   // Ensure that thumbnail URLs are updated when preprocessedImages state changes
   useEffect(() => {
-    const updatedThumbnails = preprocessedImages.map(image => `http://localhost:8000/static/thumbnails/${image.filename}`);
+    const updatedThumbnails = preprocessedImages.map(image => `http://localhost:8000/static/thumbnails/${image.filename}?t=${Date.now()}`);
     setThumbnailUrls(updatedThumbnails);
   }, [preprocessedImages]);
 
@@ -1937,7 +1937,7 @@ export default function SatelliteImagePreprocessor() {
                             <DialogTrigger asChild>
                               <img
                                 alt={image.filename}
-                                src={`http://localhost:8000/static/preprocessed-images/thumbnails/${image.filename}`}
+                                src={`http://localhost:8000/static/preprocessed-images/thumbnails/${image.filename}?t=${Date.now()}`}
                                 className="h-16 w-16 object-cover rounded cursor-pointer"
                                 onClick={() => {
                                   setSelectedImageId(image.filename)
