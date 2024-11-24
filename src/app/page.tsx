@@ -1920,7 +1920,26 @@ export default function SatelliteImagePreprocessor() {
                     {preprocessedImages.map((image) => (
                       <TableRow key={image.filename}>
                         <TableCell>
-                          <img src={`http://localhost:8000${image.image_url}`} alt={image.filename} className="w-16 h-16 object-cover" />
+                          <Dialog>
+                            <DialogTrigger asChild>
+                              <img
+                                alt={image.filename}
+                                src={`http://localhost:8000/static/preprocessed-images/thumbnails/${image.filename}`}
+                                className="h-16 w-16 object-cover rounded cursor-pointer"
+                                onClick={() => {
+                                  setSelectedImageId(image.filename)
+                                  setSelectedImage(image.image_url)
+                                }}
+                              />
+                            </DialogTrigger>
+                            <DialogContent>
+                              <img
+                                alt={image.filename}
+                                src={`http://localhost:8000/static/preprocessed-images/${image.filename}`}
+                                className="w-full h-auto"
+                              />
+                            </DialogContent>
+                          </Dialog>
                         </TableCell>
                         <TableCell>{image.filename}</TableCell>
                         <TableCell>{formatFileSize(image.file_size)}</TableCell>
