@@ -1718,6 +1718,39 @@ export default function SatelliteImagePreprocessor() {
           </div>
           <div className="relative flex flex-1 flex-col h-full overflow-hidden">
             <div className="flex-1 overflow-auto p-4">
+
+                {/* Visualization Section */}
+                <div className="p-4">
+                <h2 className="text-xl font-semibold mb-4">Visualizations</h2>
+                <Tabs defaultValue="image-sample" className="w-full">
+                  <TabsList className="grid w-full grid-cols-4">
+                    <TabsTrigger value="image-sample">Image Sample</TabsTrigger>
+                    <TabsTrigger value="transformations">Transformations</TabsTrigger>
+                    <TabsTrigger value="class-distribution">Class Distribution</TabsTrigger>
+                    <TabsTrigger value="map">Map</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="image-sample" className="mt-4">
+                    {visualizeImageSample && selectedImage && (
+                      <ImageWithBoundingBoxes imageUrl={selectedImage} />
+                    )}
+                  </TabsContent>
+                  <TabsContent value="transformations" className="mt-4">
+                    {visualizeTransformations && (
+                      <TransformationsVisualization
+                        imageUrl={selectedImage}
+                        numVisualizations={numTransformedVisualizations}
+                      />
+                    )}
+                  </TabsContent>
+                  <TabsContent value="class-distribution" className="mt-4">
+                    {visualizeClassDistribution && <ClassDistributionPlot />}
+                  </TabsContent>
+                  <TabsContent value="map" className="mt-4">
+                    {visualizeMap && <MapVisualization />}
+                  </TabsContent>
+                </Tabs>
+              </div>
+
               {/* Image Browser */}
               <div className="p-4">
                 <h2 className="text-xl font-semibold mb-4">Uploaded Images</h2>
