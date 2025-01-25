@@ -1,6 +1,4 @@
-// page.tsx
-
-'use client'
+"use client"
 
 import { useState, useEffect, useRef } from "react"
 import axios from "axios";
@@ -17,6 +15,7 @@ import {
   Moon,
   ScanEye,
   Download,
+  Trash,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -45,7 +44,6 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Progress } from "@/components/ui/progress"
 import { Configuration, TransformationConfig } from '@/hooks/types';
-import { Trash } from "lucide-react";
 import 'react-lazy-load-image-component/src/effects/blur.css';
 import useDebounce from "@/hooks/useDebounce"
 import { Pagination } from "@/components/ui/pagination"
@@ -77,6 +75,7 @@ import useLocalStorage from "@/hooks/useLocalStorage"; // Import the custom hook
 import dynamic from 'next/dynamic';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
+// Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
 
 export default function SatelliteImagePreprocessor() {
@@ -86,6 +85,12 @@ export default function SatelliteImagePreprocessor() {
   const [progress, setProgress] = useState<number>(0)
   const [isPolling, setIsPolling] = useState<boolean>(false)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
+
+  // ---------------------------------------------
+  // NEW: Toggle for showing the map
+  // ---------------------------------------------
+  const [showMap, setShowMap] = useLocalStorage<boolean>("showMap", true);
+  // ---------------------------------------------
 
   // Preprocessing settings
   const [enableCropping, setEnableCropping] = useLocalStorage<boolean>("enableCropping", false);
@@ -137,18 +142,15 @@ export default function SatelliteImagePreprocessor() {
   const [imageFiles, setImageFiles] = useState<FileList | null>(null)
   const [status, setStatus] = useState<string>("")
 
-
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
 
   const [geojsonUploadProgress, setGeojsonUploadProgress] = useState<number>(0);
   const [imagesUploadProgress, setImagesUploadProgress] = useState<number>(0);
 
-
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [thumbnailUrls, setThumbnailUrls] = useState<string[]>([]);
   const [totalImages, setTotalImages] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
-
 
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -193,11 +195,9 @@ export default function SatelliteImagePreprocessor() {
     fetchUploadedImages();
   }, []);
 
-
   useEffect(() => {
     fetchUploadedGeojsonFiles();
   }, []);
-
 
   const [geojsonFilesList, setGeojsonFilesList] = useState<string[]>([]);
 
@@ -213,7 +213,6 @@ export default function SatelliteImagePreprocessor() {
 
     fetchGeojsonFilesList();
   }, []);
-
 
   useEffect(() => {
     fetchUploadedGeojsonFiles(1);
@@ -284,7 +283,6 @@ export default function SatelliteImagePreprocessor() {
     const date = new Date(timestamp * 1000); // Convert to milliseconds
     return date.toLocaleString();
   }
-
 
   const uploadGeojson = async (file: File) => {
     try {
@@ -463,7 +461,6 @@ export default function SatelliteImagePreprocessor() {
             sigma: blurSigma,
           },
         },
-
       };
 
       const config: Configuration = {
@@ -488,7 +485,6 @@ export default function SatelliteImagePreprocessor() {
         headers: { "Content-Type": "application/json" },
       });
       console.log(response.data);
-      // alert("Configuration updated successfully!");
     } catch (error) {
       console.error(error);
       alert("Failed to update configuration. Check the console for details.");
@@ -546,7 +542,6 @@ export default function SatelliteImagePreprocessor() {
       }
     } catch (error) {
       console.error('Error fetching status:', error);
-      // Optionally handle error states
     }
   };
 
@@ -733,7 +728,6 @@ export default function SatelliteImagePreprocessor() {
   const deletePreprocessedImage = async (imageName: string) => {
     try {
       await axios.delete(`http://localhost:8000/delete-image/${imageName}`);
-      // Refresh the list after deletion
       fetchPreprocessedImages(currentPreprocessedPage);
     } catch (error) {
       console.error('Error deleting preprocessed image:', error);
@@ -756,9 +750,11 @@ export default function SatelliteImagePreprocessor() {
     }
   };
 
-  // Ensure that thumbnail URLs are updated when preprocessedImages state changes
+  // Update local thumbnail references for preprocessed images
   useEffect(() => {
-    const updatedThumbnails = preprocessedImages.map(image => `http://localhost:8000/static/thumbnails/${image.filename}?t=${Date.now()}`);
+    const updatedThumbnails = preprocessedImages.map(
+      (image) => `http://localhost:8000/static/thumbnails/${image.filename}?t=${Date.now()}`
+    );
     setThumbnailUrls(updatedThumbnails);
   }, [preprocessedImages]);
 
@@ -966,12 +962,23 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-cropping" checked={enableCropping} onCheckedChange={(checked) => setEnableCropping(checked)} />
+                              <Switch
+                                id="enable-cropping"
+                                checked={enableCropping}
+                                onCheckedChange={(checked) => setEnableCropping(checked)}
+                              />
                               <Label htmlFor="enable-cropping" className="text-foreground">Enable Cropping</Label>
                             </div>
                             <div className="grid gap-2">
                               <Label htmlFor="crop-size" className="text-foreground">Crop Size</Label>
-                              <Input id="crop-size" type="number" value={cropSize} onChange={(e) => setCropSize(Number(e.target.value))} min={1} className="text-foreground" />
+                              <Input
+                                id="crop-size"
+                                type="number"
+                                value={cropSize}
+                                onChange={(e) => setCropSize(Number(e.target.value))}
+                                min={1}
+                                className="text-foreground"
+                              />
                             </div>
                           </div>
                         </AccordionContent>
@@ -981,12 +988,23 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-resize" checked={enableResize} onCheckedChange={(checked) => setEnableResize(checked)} />
+                              <Switch
+                                id="enable-resize"
+                                checked={enableResize}
+                                onCheckedChange={(checked) => setEnableResize(checked)}
+                              />
                               <Label htmlFor="enable-resize" className="text-foreground">Enable Resize</Label>
                             </div>
                             <div className="grid gap-2">
                               <Label htmlFor="resize-image-size" className="text-foreground">Resize Image Size</Label>
-                              <Input id="resize-image-size" type="number" value={resizeImageSize} onChange={(e) => setResizeImageSize(Number(e.target.value))} min={1} className="text-foreground" />
+                              <Input
+                                id="resize-image-size"
+                                type="number"
+                                value={resizeImageSize}
+                                onChange={(e) => setResizeImageSize(Number(e.target.value))}
+                                min={1}
+                                className="text-foreground"
+                              />
                             </div>
                           </div>
                         </AccordionContent>
@@ -1004,11 +1022,20 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-horizontal-flip" checked={enableHorizontalFlip} onCheckedChange={(checked) => setEnableHorizontalFlip(checked)} />
-                              <Label htmlFor="enable-horizontal-flip" className="text-foreground">Enable Horizontal Flip</Label>
+                              <Switch
+                                id="enable-horizontal-flip"
+                                checked={enableHorizontalFlip}
+                                onCheckedChange={(checked) => setEnableHorizontalFlip(checked)}
+                              />
+                              <Label htmlFor="enable-horizontal-flip" className="text-foreground">
+                                Enable Horizontal Flip
+                              </Label>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="horizontal-flip-probability" className="text-foreground">
+                              <Label
+                                htmlFor="horizontal-flip-probability"
+                                className="text-foreground"
+                              >
                                 Horizontal Flip Probability: {horizontalFlipProbability.toFixed(2)}
                               </Label>
                               <div className="flex items-center gap-2">
@@ -1033,11 +1060,20 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-vertical-flip" checked={enableVerticalFlip} onCheckedChange={(checked) => setEnableVerticalFlip(checked)} />
-                              <Label htmlFor="enable-vertical-flip" className="text-foreground">Enable Vertical Flip</Label>
+                              <Switch
+                                id="enable-vertical-flip"
+                                checked={enableVerticalFlip}
+                                onCheckedChange={(checked) => setEnableVerticalFlip(checked)}
+                              />
+                              <Label htmlFor="enable-vertical-flip" className="text-foreground">
+                                Enable Vertical Flip
+                              </Label>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="vertical-flip-probability" className="text-foreground">
+                              <Label
+                                htmlFor="vertical-flip-probability"
+                                className="text-foreground"
+                              >
                                 Vertical Flip Probability: {verticalFlipProbability.toFixed(2)}
                               </Label>
                               <div className="flex items-center gap-2">
@@ -1069,11 +1105,20 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-color-jitter" checked={enableColorJitter} onCheckedChange={(checked) => setEnableColorJitter(checked)} />
-                              <Label htmlFor="enable-color-jitter" className="text-foreground">Enable Color Jitter</Label>
+                              <Switch
+                                id="enable-color-jitter"
+                                checked={enableColorJitter}
+                                onCheckedChange={(checked) => setEnableColorJitter(checked)}
+                              />
+                              <Label htmlFor="enable-color-jitter" className="text-foreground">
+                                Enable Color Jitter
+                              </Label>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="color-jitter-probability" className="text-foreground">
+                              <Label
+                                htmlFor="color-jitter-probability"
+                                className="text-foreground"
+                              >
                                 Probability: {colorJitterProbability.toFixed(2)}
                               </Label>
                               <div className="flex items-center gap-2">
@@ -1098,7 +1143,9 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="brightness" className="text-foreground">Brightness: {brightnessValue.toFixed(2)}</Label>
+                              <Label htmlFor="brightness" className="text-foreground">
+                                Brightness: {brightnessValue.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="brightness"
@@ -1121,7 +1168,9 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="contrast" className="text-foreground">Contrast: {contrastValue.toFixed(2)}</Label>
+                              <Label htmlFor="contrast" className="text-foreground">
+                                Contrast: {contrastValue.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="contrast"
@@ -1144,7 +1193,9 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="saturation" className="text-foreground">Saturation: {saturationValue.toFixed(2)}</Label>
+                              <Label htmlFor="saturation" className="text-foreground">
+                                Saturation: {saturationValue.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="saturation"
@@ -1167,7 +1218,9 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="hue" className="text-foreground">Hue: {hueValue.toFixed(2)}</Label>
+                              <Label htmlFor="hue" className="text-foreground">
+                                Hue: {hueValue.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="hue"
@@ -1197,8 +1250,14 @@ export default function SatelliteImagePreprocessor() {
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-rotation" checked={enableRotation} onCheckedChange={(checked) => setEnableRotation(checked)} />
-                              <Label htmlFor="enable-rotation" className="text-foreground">Enable Rotation</Label>
+                              <Switch
+                                id="enable-rotation"
+                                checked={enableRotation}
+                                onCheckedChange={(checked) => setEnableRotation(checked)}
+                              />
+                              <Label htmlFor="enable-rotation" className="text-foreground">
+                                Enable Rotation
+                              </Label>
                             </div>
                             <div className="grid gap-2">
                               <Label htmlFor="rotation-probability" className="text-foreground">
@@ -1226,7 +1285,12 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="rotation-min-degrees" className="text-foreground">Min Rotation Degrees: {rotationMinValue}°</Label>
+                              <Label
+                                htmlFor="rotation-min-degrees"
+                                className="text-foreground"
+                              >
+                                Min Rotation Degrees: {rotationMinValue}°
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="rotation-min-degrees"
@@ -1249,7 +1313,12 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="rotation-max-degrees" className="text-foreground">Max Rotation Degrees: {rotationMaxValue}°</Label>
+                              <Label
+                                htmlFor="rotation-max-degrees"
+                                className="text-foreground"
+                              >
+                                Max Rotation Degrees: {rotationMaxValue}°
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="rotation-max-degrees"
@@ -1275,15 +1344,29 @@ export default function SatelliteImagePreprocessor() {
                         </AccordionContent>
                       </AccordionItem>
                       <AccordionItem value="random-resized-crop">
-                        <AccordionTrigger className="text-foreground">Random Resized Crop</AccordionTrigger>
+                        <AccordionTrigger className="text-foreground">
+                          Random Resized Crop
+                        </AccordionTrigger>
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-random-resized-crop" checked={enableRandomResizedCrop} onCheckedChange={(checked) => setEnableRandomResizedCrop(checked)} />
-                              <Label htmlFor="enable-random-resized-crop" className="text-foreground">Enable Random Resized Crop</Label>
+                              <Switch
+                                id="enable-random-resized-crop"
+                                checked={enableRandomResizedCrop}
+                                onCheckedChange={(checked) => setEnableRandomResizedCrop(checked)}
+                              />
+                              <Label
+                                htmlFor="enable-random-resized-crop"
+                                className="text-foreground"
+                              >
+                                Enable Random Resized Crop
+                              </Label>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="random-resized-crop-probability" className="text-foreground">
+                              <Label
+                                htmlFor="random-resized-crop-probability"
+                                className="text-foreground"
+                              >
                                 Probability: {randomResizedCropProbability.toFixed(2)}
                               </Label>
                               <div className="flex items-center gap-2">
@@ -1293,13 +1376,17 @@ export default function SatelliteImagePreprocessor() {
                                   max={1}
                                   step={0.01}
                                   value={[randomResizedCropProbability]}
-                                  onValueChange={(value) => setRandomResizedCropProbability(value[0])}
+                                  onValueChange={(value) =>
+                                    setRandomResizedCropProbability(value[0])
+                                  }
                                   className="flex-grow"
                                 />
                                 <Input
                                   type="number"
                                   value={randomResizedCropProbability}
-                                  onChange={(e) => setRandomResizedCropProbability(Number(e.target.value))}
+                                  onChange={(e) =>
+                                    setRandomResizedCropProbability(Number(e.target.value))
+                                  }
                                   step={0.01}
                                   min={0}
                                   max={1}
@@ -1308,7 +1395,12 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="resized-crop-scale-min" className="text-foreground">Scale Min: {scaleMinValue.toFixed(2)}</Label>
+                              <Label
+                                htmlFor="resized-crop-scale-min"
+                                className="text-foreground"
+                              >
+                                Scale Min: {scaleMinValue.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="resized-crop-scale-min"
@@ -1331,7 +1423,12 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="resized-crop-scale-max" className="text-foreground">Scale Max: {scaleMaxValue.toFixed(2)}</Label>
+                              <Label
+                                htmlFor="resized-crop-scale-max"
+                                className="text-foreground"
+                              >
+                                Scale Max: {scaleMaxValue.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="resized-crop-scale-max"
@@ -1357,7 +1454,9 @@ export default function SatelliteImagePreprocessor() {
                         </AccordionContent>
                       </AccordionItem>
                       <AccordionItem value="random-affine">
-                        <AccordionTrigger className="text-foreground">Random Affine</AccordionTrigger>
+                        <AccordionTrigger className="text-foreground">
+                          Random Affine
+                        </AccordionTrigger>
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
@@ -1366,10 +1465,15 @@ export default function SatelliteImagePreprocessor() {
                                 checked={enableRandomAffine}
                                 onCheckedChange={(checked) => setEnableRandomAffine(checked)}
                               />
-                              <Label htmlFor="enable-random-affine" className="text-foreground">Enable Random Affine</Label>
+                              <Label htmlFor="enable-random-affine" className="text-foreground">
+                                Enable Random Affine
+                              </Label>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="random-affine-probability" className="text-foreground">
+                              <Label
+                                htmlFor="random-affine-probability"
+                                className="text-foreground"
+                              >
                                 Probability: {randomAffineProbability.toFixed(2)}
                               </Label>
                               <div className="flex items-center gap-2">
@@ -1385,7 +1489,9 @@ export default function SatelliteImagePreprocessor() {
                                 <Input
                                   type="number"
                                   value={randomAffineProbability}
-                                  onChange={(e) => setRandomAffineProbability(Number(e.target.value))}
+                                  onChange={(e) =>
+                                    setRandomAffineProbability(Number(e.target.value))
+                                  }
                                   step={0.01}
                                   min={0}
                                   max={1}
@@ -1394,7 +1500,9 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="affine-degrees" className="text-foreground">Degrees: {affineDegrees}°</Label>
+                              <Label htmlFor="affine-degrees" className="text-foreground">
+                                Degrees: {affineDegrees}°
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="affine-degrees"
@@ -1417,7 +1525,12 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="affine-translate-x" className="text-foreground">Translate X: {affineTranslateX.toFixed(2)}</Label>
+                              <Label
+                                htmlFor="affine-translate-x"
+                                className="text-foreground"
+                              >
+                                Translate X: {affineTranslateX.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="affine-translate-x"
@@ -1431,7 +1544,9 @@ export default function SatelliteImagePreprocessor() {
                                 <Input
                                   type="number"
                                   value={affineTranslateX}
-                                  onChange={(e) => setAffineTranslateX(Number(e.target.value))}
+                                  onChange={(e) =>
+                                    setAffineTranslateX(Number(e.target.value))
+                                  }
                                   step={0.01}
                                   min={0}
                                   max={1}
@@ -1440,7 +1555,12 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="affine-translate-y" className="text-foreground">Translate Y: {affineTranslateY.toFixed(2)}</Label>
+                              <Label
+                                htmlFor="affine-translate-y"
+                                className="text-foreground"
+                              >
+                                Translate Y: {affineTranslateY.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="affine-translate-y"
@@ -1454,7 +1574,9 @@ export default function SatelliteImagePreprocessor() {
                                 <Input
                                   type="number"
                                   value={affineTranslateY}
-                                  onChange={(e) => setAffineTranslateY(Number(e.target.value))}
+                                  onChange={(e) =>
+                                    setAffineTranslateY(Number(e.target.value))
+                                  }
                                   step={0.01}
                                   min={0}
                                   max={1}
@@ -1463,7 +1585,12 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="affine-scale-x" className="text-foreground">Scale X: {affineScaleX.toFixed(2)}</Label>
+                              <Label
+                                htmlFor="affine-scale-x"
+                                className="text-foreground"
+                              >
+                                Scale X: {affineScaleX.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="affine-scale-x"
@@ -1486,7 +1613,12 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="affine-scale-y" className="text-foreground">Scale Y: {affineScaleY.toFixed(2)}</Label>
+                              <Label
+                                htmlFor="affine-scale-y"
+                                className="text-foreground"
+                              >
+                                Scale Y: {affineScaleY.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="affine-scale-y"
@@ -1512,15 +1644,29 @@ export default function SatelliteImagePreprocessor() {
                         </AccordionContent>
                       </AccordionItem>
                       <AccordionItem value="grayscale-blur">
-                        <AccordionTrigger className="text-foreground">Grayscale & Blur</AccordionTrigger>
+                        <AccordionTrigger className="text-foreground">
+                          Grayscale &amp; Blur
+                        </AccordionTrigger>
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-random-grayscale" checked={enableRandomGrayscale} onCheckedChange={(checked) => setEnableRandomGrayscale(checked)} />
-                              <Label htmlFor="enable-random-grayscale" className="text-foreground">Enable Random Grayscale</Label>
+                              <Switch
+                                id="enable-random-grayscale"
+                                checked={enableRandomGrayscale}
+                                onCheckedChange={(checked) => setEnableRandomGrayscale(checked)}
+                              />
+                              <Label
+                                htmlFor="enable-random-grayscale"
+                                className="text-foreground"
+                              >
+                                Enable Random Grayscale
+                              </Label>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="random-grayscale-probability" className="text-foreground">
+                              <Label
+                                htmlFor="random-grayscale-probability"
+                                className="text-foreground"
+                              >
                                 Grayscale Probability: {randomGrayscaleProbability.toFixed(2)}
                               </Label>
                               <div className="flex items-center gap-2">
@@ -1530,13 +1676,17 @@ export default function SatelliteImagePreprocessor() {
                                   max={1}
                                   step={0.01}
                                   value={[randomGrayscaleProbability]}
-                                  onValueChange={(value) => setRandomGrayscaleProbability(value[0])}
+                                  onValueChange={(value) =>
+                                    setRandomGrayscaleProbability(value[0])
+                                  }
                                   className="flex-grow"
                                 />
                                 <Input
                                   type="number"
                                   value={randomGrayscaleProbability}
-                                  onChange={(e) => setRandomGrayscaleProbability(Number(e.target.value))}
+                                  onChange={(e) =>
+                                    setRandomGrayscaleProbability(Number(e.target.value))
+                                  }
                                   step={0.01}
                                   min={0}
                                   max={1}
@@ -1545,11 +1695,20 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Switch id="enable-gaussian-blur" checked={enableGaussianBlur} onCheckedChange={(checked) => setEnableGaussianBlur(checked)} />
-                              <Label htmlFor="enable-gaussian-blur" className="text-foreground">Enable Gaussian Blur</Label>
+                              <Switch
+                                id="enable-gaussian-blur"
+                                checked={enableGaussianBlur}
+                                onCheckedChange={(checked) => setEnableGaussianBlur(checked)}
+                              />
+                              <Label htmlFor="enable-gaussian-blur" className="text-foreground">
+                                Enable Gaussian Blur
+                              </Label>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="gaussian-blur-probability" className="text-foreground">
+                              <Label
+                                htmlFor="gaussian-blur-probability"
+                                className="text-foreground"
+                              >
                                 Gaussian Blur Probability: {gaussianBlurProbability.toFixed(2)}
                               </Label>
                               <div className="flex items-center gap-2">
@@ -1559,13 +1718,17 @@ export default function SatelliteImagePreprocessor() {
                                   max={1}
                                   step={0.01}
                                   value={[gaussianBlurProbability]}
-                                  onValueChange={(value) => setGaussianBlurProbability(value[0])}
+                                  onValueChange={(value) =>
+                                    setGaussianBlurProbability(value[0])
+                                  }
                                   className="flex-grow"
                                 />
                                 <Input
                                   type="number"
                                   value={gaussianBlurProbability}
-                                  onChange={(e) => setGaussianBlurProbability(Number(e.target.value))}
+                                  onChange={(e) =>
+                                    setGaussianBlurProbability(Number(e.target.value))
+                                  }
                                   step={0.01}
                                   min={0}
                                   max={1}
@@ -1574,11 +1737,26 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="gaussian-blur-kernel" className="text-foreground">Gaussian Blur Kernel</Label>
-                              <Input id="gaussian-blur-kernel" type="number" value={gaussianBlurKernel} onChange={(e) => setGaussianBlurKernel(Number(e.target.value))} min={1} step={1} className="text-foreground" />
+                              <Label
+                                htmlFor="gaussian-blur-kernel"
+                                className="text-foreground"
+                              >
+                                Gaussian Blur Kernel
+                              </Label>
+                              <Input
+                                id="gaussian-blur-kernel"
+                                type="number"
+                                value={gaussianBlurKernel}
+                                onChange={(e) => setGaussianBlurKernel(Number(e.target.value))}
+                                min={1}
+                                step={1}
+                                className="text-foreground"
+                              />
                             </div>
                             <div className="grid gap-2">
-                              <Label htmlFor="gaussian-blur-sigma" className="text-foreground">Gaussian Blur Sigma: {blurSigma.toFixed(2)}</Label>
+                              <Label htmlFor="gaussian-blur-sigma" className="text-foreground">
+                                Gaussian Blur Sigma: {blurSigma.toFixed(2)}
+                              </Label>
                               <div className="flex items-center gap-2">
                                 <Slider
                                   id="gaussian-blur-sigma"
@@ -1604,7 +1782,9 @@ export default function SatelliteImagePreprocessor() {
                         </AccordionContent>
                       </AccordionItem>
                       <AccordionItem value="normalization">
-                        <AccordionTrigger className="text-foreground">Normalization</AccordionTrigger>
+                        <AccordionTrigger className="text-foreground">
+                          Normalization
+                        </AccordionTrigger>
                         <AccordionContent>
                           <div className="grid gap-4">
                             <div className="flex items-center space-x-2">
@@ -1613,7 +1793,9 @@ export default function SatelliteImagePreprocessor() {
                                 checked={enableNormalization}
                                 onCheckedChange={(checked) => setEnableNormalization(checked)}
                               />
-                              <Label htmlFor="enable-normalization" className="text-foreground">Enable Normalization</Label>
+                              <Label htmlFor="enable-normalization" className="text-foreground">
+                                Enable Normalization
+                              </Label>
                             </div>
                           </div>
                         </AccordionContent>
@@ -1630,7 +1812,11 @@ export default function SatelliteImagePreprocessor() {
                   <p className="mt-2 text-center">{status} - {progress}%</p>
                 </div>
               )}
-              <Button className="w-full gap-2" onClick={handleRunPipeline} disabled={uploadedImages.length === 0 || !selectedGeojsonFilename}>
+              <Button
+                className="w-full gap-2"
+                onClick={handleRunPipeline}
+                disabled={uploadedImages.length === 0 || !selectedGeojsonFilename}
+              >
                 <Play className="h-4 w-4" />
                 Run Preprocessing Pipeline
               </Button>
@@ -1639,11 +1825,29 @@ export default function SatelliteImagePreprocessor() {
           </div>
           <div className="relative flex flex-1 flex-col h-full overflow-hidden">
             <div className="flex-1 overflow-auto p-4">
-
-              {/* Visualization Section */}
-                <div className="h-full mb-4 border overflow-hidden w-full">
-                <Map/>
-                </div>
+                {/* ------------------------------------
+                    ADD A SWITCH FOR SHOWING/HIDING MAP
+                   ------------------------------------ */}
+                {/* <div className="grid gap-2">
+                  <Label htmlFor="show-map" className="text-foreground">Show Map</Label>
+                  <Switch
+                    id="show-map"
+                    checked={showMap}
+                    onCheckedChange={(checked) => setShowMap(checked)}
+                  />
+                </div> */}
+                {/* ------------------------------------ */}
+              {/* -----------------------------------------
+                  Conditionally render the MAP here
+                 ----------------------------------------- */}
+              {showMap && (
+                
+                  // <h2 className="text-lg font-semibold mb-2">Map Visualization</h2>
+                  <div className="h-3/4 border overflow-hidden w-full">
+                    <Map />
+                  </div>
+                
+              )}
 
               {/* Image Browser */}
               <div className="p-4">
@@ -1717,14 +1921,18 @@ export default function SatelliteImagePreprocessor() {
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Are you sure you want to delete this image?</AlertDialogTitle>
+                                <AlertDialogTitle>
+                                  Are you sure you want to delete this image?
+                                </AlertDialogTitle>
                                 <AlertDialogDescription>
                                   This action cannot be undone.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <div className="flex justify-end space-x-2">
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => deleteImage(image.filename)}>Delete</AlertDialogAction>
+                                <AlertDialogAction onClick={() => deleteImage(image.filename)}>
+                                  Delete
+                                </AlertDialogAction>
                               </div>
                             </AlertDialogContent>
                           </AlertDialog>
@@ -1779,14 +1987,20 @@ export default function SatelliteImagePreprocessor() {
                     {geojsonFiles.map((file) => (
                       <TableRow
                         key={file.filename}
-                        className={`cursor-pointer ${selectedGeojsonFilename === file.filename ? ' font-semibold' : ''
-                          }`}
-                        onClick={() => setSelectedGeojsonFilename(file.filename)}>
+                        className={`cursor-pointer ${
+                          selectedGeojsonFilename === file.filename ? ' font-semibold' : ''
+                        }`}
+                        onClick={() => setSelectedGeojsonFilename(file.filename)}
+                      >
                         <TableCell>{file.filename}</TableCell>
                         <TableCell>{formatFileSize(file.file_size)}</TableCell>
                         <TableCell>{formatDate(file.file_modified_time)}</TableCell>
                         <TableCell>
-                          <Button variant="outline" size="icon" onClick={() => downloadGeojsonFile(file.filename)}>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() => downloadGeojsonFile(file.filename)}
+                          >
                             <Download className="h-4 w-4" />
                           </Button>
                           <AlertDialog>
@@ -1797,14 +2011,18 @@ export default function SatelliteImagePreprocessor() {
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Are you sure you want to delete this file?</AlertDialogTitle>
+                                <AlertDialogTitle>
+                                  Are you sure you want to delete this file?
+                                </AlertDialogTitle>
                                 <AlertDialogDescription>
                                   This action cannot be undone.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <div className="flex justify-end space-x-2">
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => deleteGeojsonFile(file.filename)}>Delete</AlertDialogAction>
+                                <AlertDialogAction onClick={() => deleteGeojsonFile(file.filename)}>
+                                  Delete
+                                </AlertDialogAction>
                               </div>
                             </AlertDialogContent>
                           </AlertDialog>
@@ -1868,7 +2086,10 @@ export default function SatelliteImagePreprocessor() {
                                 className="h-16 w-16 object-cover rounded cursor-pointer"
                                 onClick={() => {
                                   setSelectedImageId(image.filename)
-                                  setSelectedImage(image.image_url)
+                                  // You could set a larger preview if needed
+                                  setSelectedImage(
+                                    `http://localhost:8000/static/preprocessed-images/${image.filename}`
+                                  )
                                 }}
                               />
                             </DialogTrigger>
@@ -1885,7 +2106,11 @@ export default function SatelliteImagePreprocessor() {
                         <TableCell>{formatFileSize(image.file_size)}</TableCell>
                         <TableCell>{formatDate(image.file_modified_time)}</TableCell>
                         <TableCell>
-                          <Button variant="outline" size="icon" onClick={() => downloadPreprocessedImage(image.filename)}>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() => downloadPreprocessedImage(image.filename)}
+                          >
                             <Download className="h-4 w-4" />
                           </Button>
                           <AlertDialog>
@@ -1896,14 +2121,20 @@ export default function SatelliteImagePreprocessor() {
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Are you sure you want to delete this image?</AlertDialogTitle>
+                                <AlertDialogTitle>
+                                  Are you sure you want to delete this image?
+                                </AlertDialogTitle>
                                 <AlertDialogDescription>
                                   This action cannot be undone.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <div className="flex justify-end space-x-2">
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => deletePreprocessedImage(image.filename)}>Delete</AlertDialogAction>
+                                <AlertDialogAction
+                                  onClick={() => deletePreprocessedImage(image.filename)}
+                                >
+                                  Delete
+                                </AlertDialogAction>
                               </div>
                             </AlertDialogContent>
                           </AlertDialog>
@@ -1924,7 +2155,7 @@ export default function SatelliteImagePreprocessor() {
               </div>
             </div>
 
-            <div className="border-t p-4">
+            {/* <div className="border-t p-4">
               <div className="flex items-center justify-between">
                 <Button variant="outline" size="sm" className="gap-1.5">
                   <Eye className="h-4 w-4" />
@@ -1932,7 +2163,7 @@ export default function SatelliteImagePreprocessor() {
                 </Button>
                 <Button size="sm">Save Processed Image</Button>
               </div>
-            </div>
+            </div> */}
           </div>
         </main>
       </div>
