@@ -4,7 +4,6 @@
 
 import { useState, useEffect, useRef } from "react"
 import axios from "axios";
-import dynamic from "next/dynamic"
 import {
   Image as ImageIcon,
   Layers,
