@@ -74,6 +74,10 @@ import {
 } from "@/components/ui/table"
 import 'leaflet/dist/leaflet.css';
 import useLocalStorage from "@/hooks/useLocalStorage"; // Import the custom hook
+import dynamic from 'next/dynamic';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+const Map = dynamic(() => import('../components/Map'), { ssr: false });
 
 export default function SatelliteImagePreprocessor() {
   const [selectedImage, setSelectedImage] = useLocalStorage<string | null>("selectedImage", null);
@@ -1637,7 +1641,9 @@ export default function SatelliteImagePreprocessor() {
             <div className="flex-1 overflow-auto p-4">
 
               {/* Visualization Section */}
-
+                <div className="h-full mb-4 border overflow-hidden w-full">
+                <Map/>
+                </div>
 
               {/* Image Browser */}
               <div className="p-4">
