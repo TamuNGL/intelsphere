@@ -6,32 +6,19 @@ import { useState, useEffect, useRef } from "react"
 import axios from "axios";
 import dynamic from "next/dynamic"
 import {
-  Upload,
   Image as ImageIcon,
   Layers,
   Zap,
-  RotateCcw,
-  Crop,
   Sun,
-  Droplet,
-  Wind,
   Eye,
   Settings,
   HelpCircle,
   User,
-  Maximize2,
-  MinusSquare,
-  PlusSquare,
-  Palette,
-  Box,
-  FileText,
   Play,
   Moon,
   ScanEye,
   Download,
 } from "lucide-react"
-
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -43,13 +30,6 @@ import {
 } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import {
   Tooltip,
@@ -76,7 +56,6 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
@@ -84,9 +63,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
 import {
@@ -97,11 +73,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-
-import { MapContainer, TileLayer, GeoJSON as LeafletGeoJSON } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
-
-
 import useLocalStorage from "@/hooks/useLocalStorage"; // Import the custom hook
 
 export default function SatelliteImagePreprocessor() {
@@ -158,17 +130,10 @@ export default function SatelliteImagePreprocessor() {
   const [enableNormalization, setEnableNormalization] = useLocalStorage<boolean>("enableNormalization", false);
 
   const [geojsonFile, setGeojsonFile] = useState<File | null>(null);
-
   const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
-
   const [imageFiles, setImageFiles] = useState<FileList | null>(null)
   const [status, setStatus] = useState<string>("")
 
-  const [visualizeImageSample, setVisualizeImageSample] = useLocalStorage<boolean>("visualizeImageSample", false);
-  const [visualizeTransformations, setVisualizeTransformations] = useLocalStorage<boolean>("visualizeTransformations", false);
-  const [numTransformedVisualizations, setNumTransformedVisualizations] = useLocalStorage<number>("numTransformedVisualizations", 5);
-  const [visualizeClassDistribution, setVisualizeClassDistribution] = useLocalStorage<boolean>("visualizeClassDistribution", false);
-  const [visualizeMap, setVisualizeMap] = useLocalStorage<boolean>("visualizeMap", false);
 
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
 
@@ -200,31 +165,11 @@ export default function SatelliteImagePreprocessor() {
   const [isGeojsonLoading, setIsGeojsonLoading] = useState<boolean>(false);
   const [geojsonErrorMessage, setGeojsonErrorMessage] = useState<string>('');
 
-  const [showClassLabels, setShowClassLabels] = useState<boolean>(false);
-
   interface UploadedGeoJSON {
     filename: string;
     file_size: number;
     file_modified_time: number;
   }
-
-  // Dynamically import visualization components with SSR disabled
-  const ImageWithBoundingBoxes = dynamic(
-    () => import("@/components/ImageWithBoundingBoxes"),
-    { ssr: false }
-  )
-  const TransformationsVisualization = dynamic(
-    () => import("@/components/TransformationsVisualization"),
-    { ssr: false }
-  )
-  const ClassDistributionPlot = dynamic(
-    () => import("@/components/ClassDistributionPlot"),
-    { ssr: false }
-  )
-  const MapVisualization = dynamic(
-    () => import("@/components/MapVisualization"),
-    { ssr: false }
-  )
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -1692,37 +1637,8 @@ export default function SatelliteImagePreprocessor() {
           <div className="relative flex flex-1 flex-col h-full overflow-hidden">
             <div className="flex-1 overflow-auto p-4">
 
-                {/* Visualization Section */}
-                <div className="p-4">
-                <h2 className="text-xl font-semibold mb-4">Visualizations</h2>
-                <Tabs defaultValue="image-sample" className="w-full">
-                  <TabsList className="grid w-full grid-cols-4">
-                    <TabsTrigger value="image-sample">Image Sample</TabsTrigger>
-                    <TabsTrigger value="transformations">Transformations</TabsTrigger>
-                    <TabsTrigger value="class-distribution">Class Distribution</TabsTrigger>
-                    <TabsTrigger value="map">Map</TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="image-sample" className="mt-4">
-                    {visualizeImageSample && selectedImage && (
-                      <ImageWithBoundingBoxes imageUrl={selectedImage} />
-                    )}
-                  </TabsContent>
-                  <TabsContent value="transformations" className="mt-4">
-                    {visualizeTransformations && (
-                      <TransformationsVisualization
-                        imageUrl={selectedImage}
-                        numVisualizations={numTransformedVisualizations}
-                      />
-                    )}
-                  </TabsContent>
-                  <TabsContent value="class-distribution" className="mt-4">
-                    {visualizeClassDistribution && <ClassDistributionPlot />}
-                  </TabsContent>
-                  <TabsContent value="map" className="mt-4">
-                    {visualizeMap && <MapVisualization />}
-                  </TabsContent>
-                </Tabs>
-              </div>
+              {/* Visualization Section */}
+
 
               {/* Image Browser */}
               <div className="p-4">
