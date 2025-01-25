@@ -1043,33 +1043,6 @@ export default function SatelliteImagePreprocessor() {
                           </div>
                         </AccordionContent>
                       </AccordionItem>
-                      <AccordionItem value="visualization">
-                        <AccordionTrigger className="text-foreground">Visualization</AccordionTrigger>
-                        <AccordionContent>
-                          <div className="grid gap-4">
-                            <div className="flex items-center space-x-2">
-                              <Switch id="visualize-image-sample" checked={visualizeImageSample} onCheckedChange={(checked) => setVisualizeImageSample(checked)} />
-                              <Label htmlFor="visualize-image-sample" className="text-foreground">Visualize Image Sample</Label>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                              <Switch id="visualize-transformations" checked={visualizeTransformations} onCheckedChange={(checked) => setVisualizeTransformations(checked)} />
-                              <Label htmlFor="visualize-transformations" className="text-foreground">Visualize Transformations</Label>
-                            </div>
-                            <div className="grid gap-2">
-                              <Label htmlFor="num-transformed-visualizations" className="text-foreground">Number of Transformed Visualizations</Label>
-                              <Input id="num-transformed-visualizations" type="number" min={1} className="text-foreground" value={numTransformedVisualizations} onChange={(e) => setNumTransformedVisualizations(Number(e.target.value))} />
-                            </div>
-                            <div className="flex items-center space-x-2">
-                              <Switch id="visualize-class-distribution" checked={visualizeClassDistribution} onCheckedChange={(checked) => setVisualizeClassDistribution(checked)} />
-                              <Label htmlFor="visualize-class-distribution" className="text-foreground">Visualize Class Distribution</Label>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                              <Switch id="visualize-map" checked={visualizeMap} onCheckedChange={(checked) => setVisualizeMap(checked)} />
-                              <Label htmlFor="visualize-map" className="text-foreground">Visualize Map</Label>
-                            </div>
-                          </div>
-                        </AccordionContent>
-                      </AccordionItem>
                     </Accordion>
                   </form>
                 </div>
