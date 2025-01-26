@@ -1823,31 +1823,14 @@ export default function SatelliteImagePreprocessor() {
               {status && !isPolling && <p className="mt-2 text-center">{status}</p>}
             </div>
           </div>
-          <div className="relative flex flex-1 flex-col h-full overflow-hidden">
-            <div className="flex-1 overflow-auto p-4">
-                {/* ------------------------------------
-                    ADD A SWITCH FOR SHOWING/HIDING MAP
-                   ------------------------------------ */}
-                {/* <div className="grid gap-2">
-                  <Label htmlFor="show-map" className="text-foreground">Show Map</Label>
-                  <Switch
-                    id="show-map"
-                    checked={showMap}
-                    onCheckedChange={(checked) => setShowMap(checked)}
-                  />
-                </div> */}
-                {/* ------------------------------------ */}
-              {/* -----------------------------------------
-                  Conditionally render the MAP here
-                 ----------------------------------------- */}
-              {showMap && (
-                
-                  // <h2 className="text-lg font-semibold mb-2">Map Visualization</h2>
-                  <div className="h-3/4 border overflow-hidden w-full">
-                    <Map />
-                  </div>
-                
-              )}
+
+            <div className="flex-1 overflow-auto">
+
+            {showMap && (
+                <div className="h-3/4 border overflow-hidden w-full">
+                  <Map />
+                </div>
+            )}
 
               {/* Image Browser */}
               <div className="p-4">
@@ -2164,7 +2147,6 @@ export default function SatelliteImagePreprocessor() {
                 <Button size="sm">Save Processed Image</Button>
               </div>
             </div> */}
-          </div>
         </main>
       </div>
     </div>

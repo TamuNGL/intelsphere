@@ -16,16 +16,6 @@ const Map = () => {
       // Add navigation controls to the map
       map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
-      // Add terrain
-      map.on('load', () => {
-        map.addSource('terrain', {
-          type: 'raster-dem',
-          url: 'https://demotiles.maplibre.org/terrain-tiles/tiles.json',
-          tileSize: 256,
-        });
-
-        map.setTerrain({ source: 'terrain', exaggeration: 1.5 }); // Adjust exaggeration as needed
-      });
 
       // Clean up on unmount
       return () => map.remove();
