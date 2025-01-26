@@ -58,19 +58,15 @@
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
   }
-}
 
-
- 
-/* @layer base {
   * {
     @apply border-border;
   }
   body {
     @apply bg-background text-foreground;
   }
-} */
-
+}
+ 
 /* Custom styles for the dot pattern background */
 /* .bg-grid-pattern {
   background-image: radial-gradient(circle, currentColor 1px, transparent 1px);
