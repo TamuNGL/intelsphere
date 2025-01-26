@@ -1844,7 +1844,7 @@ export default function SatelliteImagePreprocessor() {
                     }}
                     className="flex-grow mr-4"
                   />
-                  <Button variant="outline" onClick={downloadAllImages}>
+                  <Button variant="outline" onClick={downloadAllImages} className="mr-2">
                     Download All
                   </Button>
                   <Button variant="destructive" onClick={deleteAllImages}>
@@ -1893,7 +1893,7 @@ export default function SatelliteImagePreprocessor() {
                         <TableCell>{formatFileSize(image.file_size)}</TableCell>
                         <TableCell>{formatDate(image.file_modified_time)}</TableCell>
                         <TableCell>
-                          <Button variant="outline" size="icon" onClick={() => downloadImage(image.filename)}>
+                          <Button className="mr-2" variant="outline" size="icon" onClick={() => downloadImage(image.filename)}>
                             <Download className="h-4 w-4" />
                           </Button>
                           <AlertDialog>
@@ -1947,7 +1947,7 @@ export default function SatelliteImagePreprocessor() {
                     }}
                     className="flex-grow mr-4"
                   />
-                  <Button variant="outline" onClick={downloadAllGeojsonFiles}>
+                  <Button variant="outline" onClick={downloadAllGeojsonFiles} className="mr-2">
                     Download All
                   </Button>
                   <Button variant="destructive" onClick={deleteAllGeojsonFiles}>
@@ -1980,6 +1980,7 @@ export default function SatelliteImagePreprocessor() {
                         <TableCell>{formatDate(file.file_modified_time)}</TableCell>
                         <TableCell>
                           <Button
+                            className="mr-2"
                             variant="outline"
                             size="icon"
                             onClick={() => downloadGeojsonFile(file.filename)}
@@ -2037,7 +2038,7 @@ export default function SatelliteImagePreprocessor() {
                     }}
                     className="flex-grow mr-4"
                   />
-                  <Button variant="outline" onClick={downloadAllPreprocessedImages}>
+                  <Button variant="outline" onClick={downloadAllPreprocessedImages} className="mr-2">
                     Download All
                   </Button>
                   <Button variant="destructive" onClick={deleteAllPreprocessedImages}>
@@ -2090,6 +2091,7 @@ export default function SatelliteImagePreprocessor() {
                         <TableCell>{formatDate(image.file_modified_time)}</TableCell>
                         <TableCell>
                           <Button
+                            className="mr-2"
                             variant="outline"
                             size="icon"
                             onClick={() => downloadPreprocessedImage(image.filename)}
