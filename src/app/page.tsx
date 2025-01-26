@@ -61,6 +61,7 @@ import {
   Dialog,
   DialogContent,
   DialogTrigger,
+  DialogTitle
 } from "@/components/ui/dialog"
 import {
   Table,
@@ -1881,6 +1882,7 @@ export default function SatelliteImagePreprocessor() {
                               />
                             </DialogTrigger>
                             <DialogContent>
+                              <DialogTitle>Image Preview</DialogTitle>
                               <img
                                 alt={image.filename}
                                 src={image.image_url}
@@ -2078,6 +2080,7 @@ export default function SatelliteImagePreprocessor() {
                               />
                             </DialogTrigger>
                             <DialogContent>
+                              <DialogTitle>Preprocessed Image Preview</DialogTitle>
                               <img
                                 alt={image.filename}
                                 src={`http://localhost:8000/static/preprocessed-images/${image.filename}`}
