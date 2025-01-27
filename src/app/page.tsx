@@ -540,6 +540,8 @@ export default function SatelliteImagePreprocessor() {
 
         // Fetch preprocessed images to update thumbnails
         await fetchPreprocessedImages();
+        // NEW: Refresh the GeoJSON list too
+        await fetchUploadedGeojsonFiles(currentGeojsonPage);
       }
     } catch (error) {
       console.error('Error fetching status:', error);
