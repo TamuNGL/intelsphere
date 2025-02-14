@@ -929,68 +929,13 @@ export default function SatelliteImagePreprocessor() {
                     <SidebarContent>
                       <TabsContent value="preprocessing" className="mt-0">
                         <div className="flex-1 overflow-auto p-4">
-                          <form className="grid gap-4">
-                            <div className="grid gap-2">
-                              <Label htmlFor="image-upload" className="text-foreground">Upload Images</Label>
-                              <div className="flex items-center gap-2">
-                                <Input
-                                  id="image-upload"
-                                  type="file"
-                                  multiple
-                                  className="w-full text-foreground file:text-foreground file:bg-secondary file:hover:bg-secondary/80"
-                                  onChange={async (e) => {
-                                    if (e.target.files) {
-                                      console.log("Files selected:", e.target.files);
-                                      setImageFiles(e.target.files);
-                                      await uploadImages(e.target.files);
-                                    } else {
-                                      console.log("No files selected.");
-                                    }
-                                  }}
-                                />
-                                {imagesUploadProgress > 0 && imagesUploadProgress < 100 && (
-                                  <div className="mt-2">
-                                    <Progress value={imagesUploadProgress} />
-                                    <p className="text-sm text-center">{imagesUploadProgress}% uploaded</p>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            <div className="grid gap-2">
-                              <Label htmlFor="geojson-file" className="text-foreground">Upload GeoJSON file</Label>
-                              <div className="flex items-center gap-2">
-                                <Input
-                                  id="geojson-file"
-                                  type="file"
-                                  accept=".geojson"
-                                  className="w-full text-foreground file:text-foreground file:bg-secondary file:hover:bg-secondary/80"
-                                  onChange={async (e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) {
-                                      setGeojsonFile(file);
-                                      await uploadGeojson(file);
-                                    }
-                                  }}
-                                />
-                                {geojsonUploadProgress > 0 && geojsonUploadProgress < 100 && (
-                                  <div className="mt-2">
-                                    <Progress value={geojsonUploadProgress} />
-                                    <p className="text-sm text-center">{geojsonUploadProgress}% uploaded</p>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            <Accordion type="single" collapsible className="w-full">
-
-                            </Accordion>
-                          </form>
                         </div>
                       </TabsContent>
                       <TabsContent value="transformation" className="mt-0">
                         <div className="flex-1 overflow-auto p-4">
                           <form className="grid gap-4">
                             <Accordion type="multiple" className="w-full">
-                            <AccordionItem value="cropping">
+                              <AccordionItem value="cropping">
                                 <AccordionTrigger className="text-foreground">Cropping</AccordionTrigger>
                                 <AccordionContent>
                                   <div className="grid gap-4">
@@ -1877,6 +1822,33 @@ export default function SatelliteImagePreprocessor() {
                   }}
                   className="flex-grow mr-4"
                 />
+                <input
+                  id="image-upload"
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={async (e) => {
+                    if (e.target.files) {
+                      console.log("Files selected:", e.target.files);
+                      setImageFiles(e.target.files);
+                      await uploadImages(e.target.files);
+                    } else {
+                      console.log("No files selected.");
+                    }
+                  }}
+                />
+                <Button
+                  className="mr-2"
+                  onClick={() => document.getElementById("image-upload")?.click()}
+                >
+                  Upload Images
+                </Button>
+                {imagesUploadProgress > 0 && imagesUploadProgress < 100 && (
+                  <div className="mt-2">
+                    <Progress value={imagesUploadProgress} />
+                    <p className="text-sm text-center">{imagesUploadProgress}% uploaded</p>
+                  </div>
+                )}
                 <Button variant="outline" onClick={downloadAllImages} className="mr-2">
                   Download All
                 </Button>
@@ -1981,6 +1953,31 @@ export default function SatelliteImagePreprocessor() {
                   }}
                   className="flex-grow mr-4"
                 />
+                <input
+                  id="hidden-geojson-file"
+                  type="file"
+                  accept=".geojson"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setGeojsonFile(file);
+                      await uploadGeojson(file);
+                    }
+                  }}
+                />
+                <Button
+                  className="mr-2"
+                  onClick={() => document.getElementById("hidden-geojson-file")?.click()}
+                >
+                  Upload GeoJSON File
+                </Button>
+                {geojsonUploadProgress > 0 && geojsonUploadProgress < 100 && (
+                  <div className="mt-2">
+                    <Progress value={geojsonUploadProgress} />
+                    <p className="text-sm text-center">{geojsonUploadProgress}% uploaded</p>
+                  </div>
+                )}
                 <Button variant="outline" onClick={downloadAllGeojsonFiles} className="mr-2">
                   Download All
                 </Button>
