@@ -981,7 +981,16 @@ export default function SatelliteImagePreprocessor() {
                               </div>
                             </div>
                             <Accordion type="single" collapsible className="w-full">
-                              <AccordionItem value="cropping">
+
+                            </Accordion>
+                          </form>
+                        </div>
+                      </TabsContent>
+                      <TabsContent value="transformation" className="mt-0">
+                        <div className="flex-1 overflow-auto p-4">
+                          <form className="grid gap-4">
+                            <Accordion type="multiple" className="w-full">
+                            <AccordionItem value="cropping">
                                 <AccordionTrigger className="text-foreground">Cropping</AccordionTrigger>
                                 <AccordionContent>
                                   <div className="grid gap-4">
@@ -1033,14 +1042,6 @@ export default function SatelliteImagePreprocessor() {
                                   </div>
                                 </AccordionContent>
                               </AccordionItem>
-                            </Accordion>
-                          </form>
-                        </div>
-                      </TabsContent>
-                      <TabsContent value="transformation" className="mt-0">
-                        <div className="flex-1 overflow-auto p-4">
-                          <form className="grid gap-4">
-                            <Accordion type="multiple" className="w-full">
                               <AccordionItem value="flip">
                                 <AccordionTrigger className="text-foreground">Flip</AccordionTrigger>
                                 <AccordionContent>
