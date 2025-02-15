@@ -72,7 +72,10 @@ const Map = () => {
             return {
               type: 'Feature' as const,
               geometry: { type: 'Point' as const, coordinates: center },
-              properties: {              }
+              properties: { 
+                type_id: f.properties?.type_id,
+                image_id: f.properties?.image_id
+              }
             };
           });
 
