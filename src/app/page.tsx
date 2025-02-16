@@ -2170,16 +2170,6 @@ export default function SatelliteImagePreprocessor() {
               </div>
             </div>
           </div>
-
-          {/* <div className="border-t p-4">
-              <div className="flex items-center justify-between">
-                <Button variant="outline" size="sm" className="gap-1.5">
-                  <Eye className="h-4 w-4" />
-                  Preview Changes
-                </Button>
-                <Button size="sm">Save Processed Image</Button>
-              </div>
-            </div> */}
         </main>
       </div>
     </div>

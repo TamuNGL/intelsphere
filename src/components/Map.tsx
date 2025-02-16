@@ -7,13 +7,31 @@ const Map = () => {
   const [features, setFeatures] = useState<Feature<Geometry>[]>([]);
 
   useEffect(() => {
-    // Updated fetch URL to use the backend server port for static geojson
-    fetch('http://localhost:8000/static/geojson/xView_train_sample.geojson')
+    // Fetch list of geojson file names from backend endpoint
+    fetch('http://localhost:8000/geojson-files/')
       .then(res => res.json())
-      .then(data => {
-        if (data.features) {
-          setFeatures(data.features);
-        }
+      .then((data: { files: string[] }) => {
+        const fileRequests = data.files.map(filename =>
+          fetch(`http://localhost:8000/static/geojson/${filename}`)
+            .then(res => res.json())
+            .catch(err => {
+              console.error(`Error loading ${filename}:`, err);
+              return null;
+            })
+        );
+        return Promise.all(fileRequests);
+      })
+      .then(allData => {
+        const allFeatures = allData.reduce((acc: Feature<Geometry>[], cur) => {
+          if (cur && cur.features) {
+            acc.push(...cur.features);
+          }
+          return acc;
+        }, []);
+        setFeatures(allFeatures);
+      })
+      .catch(err => {
+        console.error('Error fetching geojson files:', err);
       });
   }, []);
 
