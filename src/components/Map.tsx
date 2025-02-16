@@ -74,7 +74,8 @@ const Map = () => {
               geometry: { type: 'Point' as const, coordinates: center },
               properties: { 
                 type_id: f.properties?.type_id,
-                image_id: f.properties?.image_id
+                image_id: f.properties?.image_id,
+                ingest_time: f.properties?.ingest_time  // added ingest_time
               }
             };
           });
@@ -91,7 +92,7 @@ const Map = () => {
           type: 'circle',
           source: 'centroidSource',
           paint: {
-            'circle-radius': 7,
+            'circle-radius': 6,
             'circle-color': '#74BBB2'
           }
         });
@@ -117,9 +118,9 @@ const Map = () => {
           const feature = e.features && e.features[0];
           if (!feature) return;
           const center = (feature.geometry as GeoJSON.Point).coordinates;
-          const { type_id, image_id } = feature.properties;
+          const { type_id, image_id, ingest_time } = feature.properties;  // destructure ingest_time
           popup.setLngLat(center as [number, number])
-               .setHTML(`<div style="color: black;">type_id: ${type_id}<br>image_id: ${image_id}</div>`)
+               .setHTML(`<div style="color: black;"><b>type_id:</b> ${type_id}<br><b>image_id:</b> ${image_id}<br><b>ingest_time:</b> ${ingest_time}</div>`) // make ids bold
                .addTo(map);
         });
         map.on('mouseleave', 'centroids', () => {
