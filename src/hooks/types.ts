@@ -5,17 +5,12 @@ export interface TransformationConfig {
   }
   
   export interface Configuration {
-    image_dir: string;
-    crop_image_dir: string;
-    save_dir: string;
     batch_size: number;
     enable_cropping: boolean;
     crop_size: number;
     enable_resize: boolean;
     resize_image_size: number;
     use_normalization: boolean;
-    save_transformed: boolean;
-    num_transformed_images: number;
     random_horizontal_flip: TransformationConfig;
     random_vertical_flip: TransformationConfig;
     color_jitter: TransformationConfig;
