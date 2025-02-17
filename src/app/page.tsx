@@ -7,7 +7,6 @@ import {
   Layers,
   Zap,
   Sun,
-  Eye,
   Settings,
   HelpCircle,
   User,
@@ -83,7 +82,6 @@ import {
   SidebarHeader,
   SidebarProvider,
 } from "@/components/ui/sidebar"
-import { useSidebar } from "@/components/ui/sidebar"
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl"
 
 // Dynamically import the Map component
@@ -97,11 +95,7 @@ export default function SatelliteImagePreprocessor() {
   const [isPolling, setIsPolling] = useState<boolean>(false)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  // ---------------------------------------------
-  // NEW: Toggle for showing the map
-  // ---------------------------------------------
   const [showMap, setShowMap] = useLocalStorage<boolean>("showMap", true);
-  // ---------------------------------------------
 
   // Preprocessing settings
   const [enableCropping, setEnableCropping] = useLocalStorage<boolean>("enableCropping", false);

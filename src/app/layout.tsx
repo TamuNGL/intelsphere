@@ -1,9 +1,5 @@
-// import type { Metadata } from "next";
-// import localFont from "next/font/local";
 import "./globals.css";
-// import { TooltipProvider } from "@/components/ui/tooltip"
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { AppSidebar } from "@/components/app-sidebar"
+import { SidebarProvider } from "@/components/ui/sidebar"
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
