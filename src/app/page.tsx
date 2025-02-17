@@ -32,7 +32,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  TooltipProvider
 } from "@/components/ui/tooltip"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -80,7 +79,6 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
-  SidebarProvider,
 } from "@/components/ui/sidebar"
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl"
 
@@ -773,7 +771,6 @@ export default function SatelliteImagePreprocessor() {
             <ImageIcon className="h-5 w-5 fill-foreground" />
           </Button>
         </div>
-        <TooltipProvider>
           <nav className="grid gap-1 p-2">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -871,7 +868,6 @@ export default function SatelliteImagePreprocessor() {
               </TooltipContent>
             </Tooltip>
           </nav>
-        </TooltipProvider>
       </aside>
 
       <div className="flex flex-col h-full overflow-hidden">
@@ -910,7 +906,6 @@ export default function SatelliteImagePreprocessor() {
         <main className="flex flex-1 overflow-hidden">
 
           <div className="flex border-r bg-background/80 backdrop-blur-sm">
-            <SidebarProvider >
               <Sidebar className="flex flex-col h-full">
                 <div className="flex-grow overflow-auto">
                   <Tabs defaultValue="preprocessing" className="w-full overflow-auto">
@@ -1791,8 +1786,6 @@ export default function SatelliteImagePreprocessor() {
                   </div>
                 </SidebarFooter>
               </Sidebar>
-              {/* <SidebarTrigger /> */}
-            </SidebarProvider>
           </div>
 
 
