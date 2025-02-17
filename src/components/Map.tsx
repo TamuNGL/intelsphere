@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { Feature, Geometry } from 'geojson';
+import { API_BASE_URL } from '../constants';
 
 const Map = () => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -8,11 +9,11 @@ const Map = () => {
 
   useEffect(() => {
     // Fetch list of geojson file names from backend endpoint
-    fetch('http://localhost:8000/geojson-files/')
+    fetch(`${API_BASE_URL}/geojson-files/`)
       .then(res => res.json())
       .then((data: { files: string[] }) => {
         const fileRequests = data.files.map(filename =>
-          fetch(`http://localhost:8000/static/geojson/${filename}`)
+          fetch(`${API_BASE_URL}/static/geojson/${filename}`)
             .then(res => res.json())
             .catch(err => {
               console.error(`Error loading ${filename}:`, err);

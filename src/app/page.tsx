@@ -1,7 +1,8 @@
 "use client"
-
-import { useState, useEffect, useRef } from "react"
-import axios from "axios";
+import { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
+import axios from 'axios';
+import { API_BASE_URL, PAGE_SIZE } from "../constants";
 import {
   Image as ImageIcon,
   Layers,
@@ -71,9 +72,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import 'leaflet/dist/leaflet.css';
-import useLocalStorage from "@/hooks/useLocalStorage"; // Import the custom hook
-import dynamic from 'next/dynamic';
-import 'maplibre-gl/dist/maplibre-gl.css';
+import useLocalStorage from "@/hooks/useLocalStorage";
 import {
   Sidebar,
   SidebarContent,
@@ -81,12 +80,30 @@ import {
   SidebarHeader,
 } from "@/components/ui/sidebar"
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl"
+import ImageBrowser from '../components/ImageBrowser'
+import { formatFileSize, formatDate } from '../utils/formatUtils';
+import useImages from '../hooks/useImages';
+import 'maplibre-gl/dist/maplibre-gl.css';
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
 
 export default function SatelliteImagePreprocessor() {
-  const [selectedImage, setSelectedImage] = useLocalStorage<string | null>("selectedImage", null);
+  const {
+    searchQuery, setSearchQuery,
+    uploadedImages, setUploadedImages,
+    totalImages, setTotalImages,
+    currentPage, setCurrentPage,
+    imagesUploadProgress, setImagesUploadProgress,
+    isLoading, setIsLoading,
+    errorMessage, setErrorMessage,
+    imageFiles, setImageFiles,
+    imagePreviews, setImagePreviews,
+    selectedImageId, setSelectedImageId,
+    selectedImage, setSelectedImage,
+    thumbnailUrls, setThumbnailUrls
+  } = useImages();
+
   const [isDarkMode, setIsDarkMode] = useLocalStorage<boolean>("isDarkMode", false);
 
   const [progress, setProgress] = useState<number>(0)
@@ -142,24 +159,9 @@ export default function SatelliteImagePreprocessor() {
 
   const [geojsonFile, setGeojsonFile] = useState<File | null>(null);
   const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
-  const [imageFiles, setImageFiles] = useState<FileList | null>(null)
   const [status, setStatus] = useState<string>("")
 
-  const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
-
   const [geojsonUploadProgress, setGeojsonUploadProgress] = useState<number>(0);
-  const [imagesUploadProgress, setImagesUploadProgress] = useState<number>(0);
-
-  const [imageUrls, setImageUrls] = useState<string[]>([]);
-  const [thumbnailUrls, setThumbnailUrls] = useState<string[]>([]);
-  const [totalImages, setTotalImages] = useState<number>(0);
-  const [currentPage, setCurrentPage] = useState<number>(1);
-
-  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [uploadedImages, setUploadedImages] = useState<UploadedImage[]>([]);
 
   const [geojsonFiles, setGeojsonFiles] = useState<UploadedGeoJSON[]>([]);
   const [selectedGeojsonFilename, setSelectedGeojsonFilename] = useState<string | null>(null);
@@ -207,7 +209,7 @@ export default function SatelliteImagePreprocessor() {
   useEffect(() => {
     const fetchGeojsonFilesList = async () => {
       try {
-        const response = await axios.get('http://localhost:8000/geojson-files/');
+        const response = await axios.get(`${API_BASE_URL}/geojson-files/`);
         setGeojsonFilesList(response.data.files);
       } catch (error) {
         console.error('Error fetching GeoJSON files:', error);
@@ -232,8 +234,8 @@ export default function SatelliteImagePreprocessor() {
   const fetchUploadedGeojsonFiles = async (page = 1) => {
     setIsGeojsonLoading(true);
     try {
-      const response = await axios.get('http://localhost:8000/uploaded-geojson/', {
-        params: { page, page_size: 20, search: geojsonSearchQuery },
+      const response = await axios.get(`${API_BASE_URL}/uploaded-geojson/`, {
+        params: { page, page_size: PAGE_SIZE, search: geojsonSearchQuery },
       });
       const { files, total } = response.data;
       setGeojsonFiles(files);
@@ -254,8 +256,8 @@ export default function SatelliteImagePreprocessor() {
   const fetchUploadedImages = async (page = 1) => {
     setIsLoading(true);
     try {
-      const response = await axios.get('http://localhost:8000/uploaded-images/', {
-        params: { page, page_size: 20, search: searchQuery },
+      const response = await axios.get(`${API_BASE_URL}/uploaded-images/`, {
+        params: { page, page_size: PAGE_SIZE, search: searchQuery },
       });
       const { images, total } = response.data;
       setUploadedImages(images);
@@ -274,24 +276,11 @@ export default function SatelliteImagePreprocessor() {
     }
   };
 
-  function formatFileSize(bytes: number): string {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  }
-
-  function formatDate(timestamp: number): string {
-    const date = new Date(timestamp * 1000); // Convert to milliseconds
-    return date.toLocaleString();
-  }
-
   const uploadGeojson = async (file: File) => {
     try {
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', 'http://localhost:8000/upload-geojson/');
+        xhr.open('POST', `${API_BASE_URL}/upload-geojson/`);
         xhr.setRequestHeader('Accept', 'application/json');
 
         xhr.upload.addEventListener('progress', (event) => {
@@ -333,74 +322,7 @@ export default function SatelliteImagePreprocessor() {
     }
   };
 
-  const uploadImages = async (files: FileList | null) => {
-    if (!files || files.length === 0) {
-      alert('Please select at least one image to upload.');
-      return;
-    }
 
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', 'http://localhost:8000/upload-images/');
-        xhr.setRequestHeader('Accept', 'application/json');
-
-        xhr.upload.addEventListener('progress', (event) => {
-          if (event.lengthComputable) {
-            const percentCompleted = Math.round((event.loaded * 100) / event.total);
-            setImagesUploadProgress(percentCompleted);
-            console.log(`Images Upload Progress: ${percentCompleted}%`);
-          }
-        });
-
-        xhr.addEventListener('load', () => {
-          if (xhr.status === 200) {
-            console.log('Response:', xhr.responseText);
-            const response = JSON.parse(xhr.responseText);
-            const uploaded = response.uploaded_files;
-            if (!uploaded) {
-              throw new Error("No 'uploaded_files' key in response data");
-            }
-            console.log('Uploaded files:', uploaded);
-            setUploadedImages((prev) => [...prev, ...uploaded]);
-            if (!selectedImageId && uploaded.length > 0) {
-              setSelectedImageId(uploaded[0]);
-              setSelectedImage(`http://localhost:8000/static/images/${uploaded[0]}`);
-            }
-            alert(`${uploaded.length} image(s) uploaded successfully!`);
-            setImagesUploadProgress(0); // Reset progress after successful upload
-
-            // Refresh the list of uploaded images
-            fetchUploadedImages();
-            // Clear previews and selected files
-            setImagePreviews([]);
-            setImageFiles(null);
-            resolve();
-          } else {
-            console.error('Error:', xhr.responseText);
-            alert('Failed to upload images. Please check the console for details.');
-            setImagesUploadProgress(0); // Reset progress on error
-            reject(new Error(`Upload failed with status ${xhr.status}`));
-          }
-        });
-
-        xhr.addEventListener('error', () => {
-          console.error('Error:', xhr.responseText);
-          alert('Failed to upload images. Please check the console for details.');
-          setImagesUploadProgress(0); // Reset progress on error
-          reject(new Error('Upload failed'));
-        });
-
-        const formData = new FormData();
-        for (let i = 0; i < files.length; i++) {
-          formData.append('files', files[i]);
-        }
-        xhr.send(formData);
-      });
-    } catch (error) {
-      console.error(error);
-    }
-  };
 
   const configurePreprocessor = async () => {
     try {
@@ -484,7 +406,7 @@ export default function SatelliteImagePreprocessor() {
         geojson_filename: selectedGeojsonFilename || "",
       };
 
-      const response = await axios.post("http://localhost:8000/configure/", config, {
+      const response = await axios.post(`${API_BASE_URL}/configure/`, config, {
         headers: { "Content-Type": "application/json" },
       });
       console.log(response.data);
@@ -496,7 +418,7 @@ export default function SatelliteImagePreprocessor() {
 
   const runPreprocessing = async () => {
     try {
-      const response = await axios.post('http://localhost:8000/run-preprocessing/');
+      const response = await axios.post(`${API_BASE_URL}/run-preprocessing/`);
       console.log(response.data);
       setStatus(response.data.status);
       setProgress(0); // Reset progress
@@ -522,7 +444,7 @@ export default function SatelliteImagePreprocessor() {
   // Function to fetch the current status and progress
   const fetchStatus = async () => {
     try {
-      const response = await axios.get('http://localhost:8000/status/');
+      const response = await axios.get(`${API_BASE_URL}/status/`);
       const data = response.data;
       const progressStr: string = data.progress; // e.g., "50%"
       const statusStr: string = data.status; // e.g., "Running", "Completed"
@@ -572,37 +494,21 @@ export default function SatelliteImagePreprocessor() {
     fetchUploadedImages(1)
   }, [debouncedSearchQuery])
 
-  const deleteImage = async (imageName: string) => {
-    try {
-      await axios.delete(`http://localhost:8000/delete-image/${imageName}`)
-      // Refresh the list after deletion
-      fetchUploadedImages(currentPage)
-    } catch (error) {
-      console.error('Error deleting image:', error)
-    }
-  }
+
 
   const deleteGeojsonFile = async (filename: string) => {
     try {
-      await axios.delete(`http://localhost:8000/delete-geojson/${filename}`);
+      await axios.delete(`${API_BASE_URL}/delete-geojson/${filename}`);
       fetchUploadedGeojsonFiles(currentGeojsonPage);
     } catch (error) {
       console.error('Error deleting GeoJSON file:', error);
     }
   };
 
-  const deleteAllImages = async () => {
-    try {
-      await axios.delete('http://localhost:8000/delete-all-images/');
-      fetchUploadedImages(currentPage);
-    } catch (error) {
-      console.error('Error deleting all images:', error);
-    }
-  };
 
   const deleteAllGeojsonFiles = async () => {
     try {
-      await axios.delete('http://localhost:8000/delete-all-geojson/');
+      await axios.delete(`${API_BASE_URL}/delete-all-geojson/`);
       fetchUploadedGeojsonFiles(currentGeojsonPage);
     } catch (error) {
       console.error('Error deleting all GeoJSON files:', error);
@@ -611,7 +517,7 @@ export default function SatelliteImagePreprocessor() {
 
   const deleteAllPreprocessedImages = async () => {
     try {
-      await axios.delete('http://localhost:8000/delete-all-preprocessed-images/');
+      await axios.delete(`${API_BASE_URL}/delete-all-preprocessed-images/`);
       fetchPreprocessedImages(currentPreprocessedPage);
     } catch (error) {
       console.error('Error deleting all preprocessed images:', error);
@@ -620,7 +526,7 @@ export default function SatelliteImagePreprocessor() {
 
   const downloadAllImages = async () => {
     try {
-      const response = await axios.get('http://localhost:8000/download-all-images/', {
+      const response = await axios.get(`${API_BASE_URL}/download-all-images/`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -636,7 +542,7 @@ export default function SatelliteImagePreprocessor() {
 
   const downloadAllGeojsonFiles = async () => {
     try {
-      const response = await axios.get('http://localhost:8000/download-all-geojson/', {
+      const response = await axios.get(`${API_BASE_URL}/download-all-geojson/`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -652,7 +558,7 @@ export default function SatelliteImagePreprocessor() {
 
   const downloadAllPreprocessedImages = async () => {
     try {
-      const response = await axios.get('http://localhost:8000/download-all-preprocessed-images/', {
+      const response = await axios.get(`${API_BASE_URL}/download-all-preprocessed-images/`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -666,25 +572,9 @@ export default function SatelliteImagePreprocessor() {
     }
   };
 
-  const downloadImage = async (imageName: string) => {
-    try {
-      const response = await axios.get(`http://localhost:8000/download-image/${imageName}`, {
-        responseType: 'blob',
-      });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', imageName);
-      document.body.appendChild(link);
-      link.click();
-    } catch (error) {
-      console.error('Error downloading image:', error);
-    }
-  };
-
   const downloadGeojsonFile = async (filename: string) => {
     try {
-      const response = await axios.get(`http://localhost:8000/download-geojson/${filename}`, {
+      const response = await axios.get(`${API_BASE_URL}/download-geojson/${filename}`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -710,8 +600,8 @@ export default function SatelliteImagePreprocessor() {
   const fetchPreprocessedImages = async (page = 1) => {
     setIsPreprocessedLoading(true);
     try {
-      const response = await axios.get('http://localhost:8000/preprocessed-images/', {
-        params: { page, page_size: 20, search: preprocessedSearchQuery },
+      const response = await axios.get(`${API_BASE_URL}/preprocessed-images/`, {
+        params: { page, page_size: PAGE_SIZE, search: preprocessedSearchQuery },
       });
       const { images, total } = response.data;
       setPreprocessedImages(images);
@@ -732,7 +622,7 @@ export default function SatelliteImagePreprocessor() {
 
   const deletePreprocessedImage = async (imageName: string) => {
     try {
-      await axios.delete(`http://localhost:8000/delete-image/${imageName}`);
+      await axios.delete(`${API_BASE_URL}/delete-image/${imageName}`);
       fetchPreprocessedImages(currentPreprocessedPage);
     } catch (error) {
       console.error('Error deleting preprocessed image:', error);
@@ -741,7 +631,7 @@ export default function SatelliteImagePreprocessor() {
 
   const downloadPreprocessedImage = async (imageName: string) => {
     try {
-      const response = await axios.get(`http://localhost:8000/download-preprocessed-image/${imageName}`, {
+      const response = await axios.get(`${API_BASE_URL}/download-preprocessed-image/${imageName}`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -758,7 +648,7 @@ export default function SatelliteImagePreprocessor() {
   // Update local thumbnail references for preprocessed images
   useEffect(() => {
     const updatedThumbnails = preprocessedImages.map(
-      (image) => `http://localhost:8000/static/thumbnails/${image.filename}`
+      (image) => `${API_BASE_URL}/static/preprocessed-images/thumbnails/${image.filename}`
     );
     setThumbnailUrls(updatedThumbnails);
   }, [preprocessedImages]);
@@ -1797,136 +1687,7 @@ export default function SatelliteImagePreprocessor() {
               </div>
             )}
 
-            {/* Image Browser */}
-            <div className="p-4">
-              <h2 className="text-xl font-semibold mb-4">Uploaded Images</h2>
-              <div className="flex justify-between items-center mb-4">
-                <Input
-                  placeholder="Search images..."
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value)
-                  }}
-                  className="flex-grow mr-4"
-                />
-                <input
-                  id="image-upload"
-                  type="file"
-                  multiple
-                  className="hidden"
-                  onChange={async (e) => {
-                    if (e.target.files) {
-                      console.log("Files selected:", e.target.files);
-                      setImageFiles(e.target.files);
-                      await uploadImages(e.target.files);
-                    } else {
-                      console.log("No files selected.");
-                    }
-                  }}
-                />
-                <Button
-                  className="mr-2"
-                  onClick={() => document.getElementById("image-upload")?.click()}
-                >
-                  Upload Images
-                </Button>
-                {imagesUploadProgress > 0 && imagesUploadProgress < 100 && (
-                  <div className="mt-2">
-                    <Progress value={imagesUploadProgress} />
-                    <p className="text-sm text-center">{imagesUploadProgress}% uploaded</p>
-                  </div>
-                )}
-                <Button variant="outline" onClick={downloadAllImages} className="mr-2">
-                  Download All
-                </Button>
-                <Button variant="destructive" onClick={deleteAllImages}>
-                  Delete All
-                </Button>
-              </div>
-              {isLoading && <div className="text-center">Loading...</div>}
-              {errorMessage && <div className="text-red-500">{errorMessage}</div>}
-
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Thumbnail</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Size</TableHead>
-                    <TableHead>Date Modified</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {uploadedImages.map((image) => (
-                    <TableRow key={image.filename}>
-                      <TableCell>
-                        <Dialog>
-                          <DialogTrigger asChild>
-                            <img
-                              alt={image.filename}
-                              src={image.thumbnail_url}
-                              className="h-16 w-16 object-cover rounded cursor-pointer"
-                              onClick={() => {
-                                setSelectedImageId(image.filename)
-                                setSelectedImage(image.image_url)
-                              }}
-                            />
-                          </DialogTrigger>
-                          <DialogContent>
-                            <DialogTitle>Image Preview</DialogTitle>
-                            <img
-                              alt={image.filename}
-                              src={image.image_url}
-                              className="w-full h-auto"
-                            />
-                          </DialogContent>
-                        </Dialog>
-                      </TableCell>
-                      <TableCell>{image.filename}</TableCell>
-                      <TableCell>{formatFileSize(image.file_size)}</TableCell>
-                      <TableCell>{formatDate(image.file_modified_time)}</TableCell>
-                      <TableCell>
-                        <Button className="mr-2" variant="outline" size="icon" onClick={() => downloadImage(image.filename)}>
-                          <Download className="h-4 w-4" />
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon">
-                              <Trash className="h-4 w-4 text-red-500" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>
-                                Are you sure you want to delete this image?
-                              </AlertDialogTitle>
-                              <AlertDialogDescription>
-                                This action cannot be undone.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <div className="flex justify-end space-x-2">
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => deleteImage(image.filename)}>
-                                Delete
-                              </AlertDialogAction>
-                            </div>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              {/* Pagination Controls */}
-              <div className="flex justify-between items-center mt-4">
-                <Pagination
-                  currentPage={currentPage}
-                  totalPages={Math.ceil(totalImages / 20)}
-                  onPageChange={(page) => fetchUploadedImages(page)}
-                />
-              </div>
-            </div>
+            <ImageBrowser />
 
             {/* GeoJSON Browser */}
             <div className="p-4">
@@ -2083,13 +1844,12 @@ export default function SatelliteImagePreprocessor() {
                           <DialogTrigger asChild>
                             <img
                               alt={image.filename}
-                              src={`http://localhost:8000/static/preprocessed-images/thumbnails/${image.filename}`}
+                              src={`${API_BASE_URL}/static/preprocessed-images/thumbnails/${image.filename}`}
                               className="h-16 w-16 object-cover rounded cursor-pointer"
                               onClick={() => {
                                 setSelectedImageId(image.filename)
-                                // You could set a larger preview if needed
                                 setSelectedImage(
-                                  `http://localhost:8000/static/preprocessed-images/${image.filename}`
+                                  `${API_BASE_URL}/static/preprocessed-images/${image.filename}`
                                 )
                               }}
                             />
@@ -2098,7 +1858,7 @@ export default function SatelliteImagePreprocessor() {
                             <DialogTitle>Preprocessed Image Preview</DialogTitle>
                             <img
                               alt={image.filename}
-                              src={`http://localhost:8000/static/preprocessed-images/${image.filename}`}
+                              src={`${API_BASE_URL}/static/preprocessed-images/${image.filename}`}
                               className="w-full h-auto"
                             />
                           </DialogContent>
