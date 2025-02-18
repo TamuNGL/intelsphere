@@ -1,5 +1,5 @@
 "use client"
-import { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import axios from 'axios';
 import { API_BASE_URL, PAGE_SIZE } from "../constants";
@@ -86,6 +86,8 @@ import { formatFileSize, formatDate } from '../utils/formatUtils';
 import useImages from '@/hooks/useImages';
 import useGeojson from '@/hooks/useGeojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import PreprocessedImagesBrowser from '../components/PreprocessedImagesBrowser';
+import usePreprocessedImages from '@/hooks/usePreprocessedImages';
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
@@ -126,6 +128,22 @@ export default function SatelliteImagePreprocessor() {
     fetchGeojsonFilesList,
   } = useGeojson();
 
+  const {
+    setPreprocessedImages,
+    preprocessedImages,
+    totalPreprocessedImages,
+    currentPreprocessedPage,
+    preprocessedSearchQuery,
+    setPreprocessedSearchQuery,
+    isPreprocessedLoading,
+    preprocessedErrorMessage,
+    fetchPreprocessedImages,
+    deletePreprocessedImage,
+    downloadPreprocessedImage,
+    deleteAllPreprocessedImages,
+    downloadAllPreprocessedImages,
+  } = usePreprocessedImages();
+  
   const [isDarkMode, setIsDarkMode] = useLocalStorage<boolean>("isDarkMode", false);
 
   const [progress, setProgress] = useState<number>(0)
@@ -210,13 +228,7 @@ export default function SatelliteImagePreprocessor() {
     fetchUploadedGeojsonFiles(1);
   }, [debouncedGeojsonSearchQuery]);
 
-  interface UploadedImage {
-    filename: string;
-    image_url: string;
-    thumbnail_url: string;
-    file_size: number;
-    file_modified_time: number;
-  }
+
 
   const fetchUploadedImages = async (page = 1) => {
     setIsLoading(true);
@@ -381,11 +393,12 @@ export default function SatelliteImagePreprocessor() {
         setIsPolling(false);
 
         // Fetch preprocessed images to update thumbnails
-        await fetchPreprocessedImages();
+        await fetchPreprocessedImages(1);
         // Refresh the GeoJSON list
         await fetchUploadedGeojsonFiles(currentGeojsonPage);
-        // Dispatch event to notify GeojsonBrowser to refresh its list immediately
+        // Dispatch events to notify components to refresh their lists
         window.dispatchEvent(new Event('geojsonUpdated'));
+        window.dispatchEvent(new Event('preprocessedUpdated'));
       }
     } catch (error) {
       console.error('Error fetching status:', error);
@@ -413,98 +426,6 @@ export default function SatelliteImagePreprocessor() {
   useEffect(() => {
     fetchUploadedImages(1)
   }, [debouncedSearchQuery])
-
-
-  const deleteAllPreprocessedImages = async () => {
-    try {
-      await axios.delete(`${API_BASE_URL}/delete-all-preprocessed-images/`);
-      fetchPreprocessedImages(currentPreprocessedPage);
-    } catch (error) {
-      console.error('Error deleting all preprocessed images:', error);
-    }
-  };
-
-  const downloadAllPreprocessedImages = async () => {
-    try {
-      const response = await axios.get(`${API_BASE_URL}/download-all-preprocessed-images/`, {
-        responseType: 'blob',
-      });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'all_preprocessed_images.zip');
-      document.body.appendChild(link);
-      link.click();
-    } catch (error) {
-      console.error('Error downloading all preprocessed images:', error);
-    }
-  };
-
-
-  // State for preprocessed images
-  const [preprocessedImages, setPreprocessedImages] = useState<UploadedImage[]>([]);
-  const [totalPreprocessedImages, setTotalPreprocessedImages] = useState<number>(0);
-  const [currentPreprocessedPage, setCurrentPreprocessedPage] = useState<number>(1);
-  const [preprocessedSearchQuery, setPreprocessedSearchQuery] = useState<string>('');
-  const [isPreprocessedLoading, setIsPreprocessedLoading] = useState<boolean>(false);
-  const [preprocessedErrorMessage, setPreprocessedErrorMessage] = useState<string>('');
-
-  // Fetch preprocessed images
-  const fetchPreprocessedImages = async (page = 1) => {
-    setIsPreprocessedLoading(true);
-    try {
-      const response = await axios.get(`${API_BASE_URL}/preprocessed-images/`, {
-        params: { page, page_size: PAGE_SIZE, search: preprocessedSearchQuery },
-      });
-      const { images, total } = response.data;
-      setPreprocessedImages(images);
-      setTotalPreprocessedImages(total);
-      setCurrentPreprocessedPage(page);
-    } catch (error) {
-      setPreprocessedErrorMessage('Failed to load preprocessed images.');
-      console.error('Error fetching preprocessed images:', error);
-    } finally {
-      setIsPreprocessedLoading(false);
-    }
-  };
-
-  // Trigger fetching when search query changes
-  useEffect(() => {
-    fetchPreprocessedImages(1);
-  }, [preprocessedSearchQuery]);
-
-  const deletePreprocessedImage = async (imageName: string) => {
-    try {
-      await axios.delete(`${API_BASE_URL}/delete-image/${imageName}`);
-      fetchPreprocessedImages(currentPreprocessedPage);
-    } catch (error) {
-      console.error('Error deleting preprocessed image:', error);
-    }
-  };
-
-  const downloadPreprocessedImage = async (imageName: string) => {
-    try {
-      const response = await axios.get(`${API_BASE_URL}/download-preprocessed-image/${imageName}`, {
-        responseType: 'blob',
-      });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', imageName);
-      document.body.appendChild(link);
-      link.click();
-    } catch (error) {
-      console.error('Error downloading preprocessed image:', error);
-    }
-  };
-
-  // Update local thumbnail references for preprocessed images
-  useEffect(() => {
-    const updatedThumbnails = preprocessedImages.map(
-      (image) => `${API_BASE_URL}/static/preprocessed-images/thumbnails/${image.filename}`
-    );
-    setThumbnailUrls(updatedThumbnails);
-  }, [preprocessedImages]);
 
   return (
     <div className="grid h-screen w-full pl-[56px] bg-background text-foreground relative overflow-hidden">
@@ -647,7 +568,6 @@ export default function SatelliteImagePreprocessor() {
           </Drawer>
         </header>
         <main className="flex flex-1 overflow-hidden">
-
           <div className="flex border-r bg-background/80 backdrop-blur-sm">
               <Sidebar className="flex flex-col h-full">
                 <div className="flex-grow overflow-auto">
@@ -1542,119 +1462,7 @@ export default function SatelliteImagePreprocessor() {
 
             <ImageBrowser />
             <GeojsonBrowser />
-
-            {/* Preprocessed Images */}
-            <div className="p-4">
-              <h2 className="text-xl font-semibold mb-4">Preprocessed Images</h2>
-              <div className="flex justify-between items-center mb-4">
-                <Input
-                  placeholder="Search preprocessed images..."
-                  value={preprocessedSearchQuery}
-                  onChange={(e) => {
-                    setPreprocessedSearchQuery(e.target.value);
-                  }}
-                  className="flex-grow mr-4"
-                />
-                <Button variant="outline" onClick={downloadAllPreprocessedImages} className="mr-2">
-                  Download All
-                </Button>
-                <Button variant="destructive" onClick={deleteAllPreprocessedImages}>
-                  Delete All
-                </Button>
-              </div>
-              {isPreprocessedLoading && <div className="text-center">Loading...</div>}
-              {preprocessedErrorMessage && <div className="text-red-500">{preprocessedErrorMessage}</div>}
-
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Image</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Size</TableHead>
-                    <TableHead>Date Modified</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {preprocessedImages.map((image) => (
-                    <TableRow key={image.filename}>
-                      <TableCell>
-                        <Dialog>
-                          <DialogTrigger asChild>
-                            <img
-                              alt={image.filename}
-                              src={`${API_BASE_URL}/static/preprocessed-images/thumbnails/${image.filename}`}
-                              className="h-16 w-16 object-cover rounded cursor-pointer"
-                              onClick={() => {
-                                setSelectedImageId(image.filename)
-                                setSelectedImage(
-                                  `${API_BASE_URL}/static/preprocessed-images/${image.filename}`
-                                )
-                              }}
-                            />
-                          </DialogTrigger>
-                          <DialogContent>
-                            <DialogTitle>Preprocessed Image Preview</DialogTitle>
-                            <img
-                              alt={image.filename}
-                              src={`${API_BASE_URL}/static/preprocessed-images/${image.filename}`}
-                              className="w-full h-auto"
-                            />
-                          </DialogContent>
-                        </Dialog>
-                      </TableCell>
-                      <TableCell>{image.filename}</TableCell>
-                      <TableCell>{formatFileSize(image.file_size)}</TableCell>
-                      <TableCell>{formatDate(image.file_modified_time)}</TableCell>
-                      <TableCell>
-                        <Button
-                          className="mr-2"
-                          variant="outline"
-                          size="icon"
-                          onClick={() => downloadPreprocessedImage(image.filename)}
-                        >
-                          <Download className="h-4 w-4" />
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon">
-                              <Trash className="h-4 w-4 text-red-500" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>
-                                Are you sure you want to delete this image?
-                              </AlertDialogTitle>
-                              <AlertDialogDescription>
-                                This action cannot be undone.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <div className="flex justify-end space-x-2">
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction
-                                onClick={() => deletePreprocessedImage(image.filename)}
-                              >
-                                Delete
-                              </AlertDialogAction>
-                            </div>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              {/* Pagination Controls */}
-              <div className="flex justify-between items-center mt-4">
-                <Pagination
-                  currentPage={currentPreprocessedPage}
-                  totalPages={Math.ceil(totalPreprocessedImages / 20)}
-                  onPageChange={(page) => fetchPreprocessedImages(page)}
-                />
-              </div>
-            </div>
+            <PreprocessedImagesBrowser />
           </div>
         </main>
       </div>
