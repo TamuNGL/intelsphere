@@ -183,12 +183,6 @@ export default function SatelliteImagePreprocessor() {
   const debouncedGeojsonSearchQuery = useDebounce(geojsonSearchQuery, 500);
 
 
-  interface UploadedGeoJSON {
-    filename: string;
-    file_size: number;
-    file_modified_time: number;
-  }
-
   useEffect(() => {
     const root = window.document.documentElement;
     if (isDarkMode) {
