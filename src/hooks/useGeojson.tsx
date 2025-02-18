@@ -1,0 +1,155 @@
+import { useState } from 'react';
+import axios from 'axios';
+import { API_BASE_URL, PAGE_SIZE } from '../constants';
+
+export default function useGeojson() {
+  const [geojsonUploadProgress, setGeojsonUploadProgress] = useState<number>(0);
+  const [geojsonFiles, setGeojsonFiles] = useState<any[]>([]);
+  const [totalGeojsonFiles, setTotalGeojsonFiles] = useState<number>(0);
+  const [currentGeojsonPage, setCurrentGeojsonPage] = useState<number>(1);
+  const [geojsonSearchQuery, setGeojsonSearchQuery] = useState<string>('');
+  const [geojsonErrorMessage, setGeojsonErrorMessage] = useState<string>('');
+  const [selectedGeojsonFilename, setSelectedGeojsonFilename] = useState<string | null>(null);
+  const [geojsonFilesList, setGeojsonFilesList] = useState<string[]>([]);
+
+  const fetchUploadedGeojsonFiles = async (page = 1) => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/uploaded-geojson/`, {
+        params: { page, page_size: PAGE_SIZE, search: geojsonSearchQuery },
+      });
+      const { files, total } = response.data;
+      setGeojsonFiles(files);
+      setTotalGeojsonFiles(total);
+      setCurrentGeojsonPage(page);
+      if (!selectedGeojsonFilename && files.length > 0) {
+        setSelectedGeojsonFilename(files[0].filename);
+      }
+    } catch (error) {
+      setGeojsonErrorMessage('Failed to load GeoJSON files.');
+      console.error(error);
+    }
+  };
+
+  const fetchGeojsonFilesList = async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/geojson-files/`);
+      setGeojsonFilesList(response.data.files);
+    } catch (error) {
+      console.error('Error fetching GeoJSON files:', error);
+    }
+  };
+
+  const uploadGeojson = async (file: File) => {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${API_BASE_URL}/upload-geojson/`);
+        xhr.setRequestHeader('Accept', 'application/json');
+
+        xhr.upload.addEventListener('progress', (event) => {
+          if (event.lengthComputable) {
+            const percentCompleted = Math.round((event.loaded * 100) / event.total);
+            setGeojsonUploadProgress(percentCompleted);
+            console.log(`GeoJSON Upload Progress: ${percentCompleted}%`);
+          }
+        });
+
+        xhr.addEventListener('load', () => {
+          if (xhr.status === 200) {
+            alert('GeoJSON file uploaded successfully!');
+            setGeojsonUploadProgress(0);
+            resolve();
+          } else {
+            alert('Failed to upload GeoJSON file. Check the console for details.');
+            setGeojsonUploadProgress(0);
+            reject(new Error(`Upload failed with status ${xhr.status}`));
+          }
+        });
+
+        xhr.addEventListener('error', () => {
+          alert('Failed to upload GeoJSON file. Check the console for details.');
+          setGeojsonUploadProgress(0);
+          reject(new Error('Upload failed'));
+        });
+
+        const formData = new FormData();
+        formData.append('file', file);
+        xhr.send(formData);
+      });
+      await fetchUploadedGeojsonFiles(currentGeojsonPage);
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  const deleteGeojsonFile = async (filename: string) => {
+    try {
+      await axios.delete(`${API_BASE_URL}/delete-geojson/${filename}`);
+      await fetchUploadedGeojsonFiles(currentGeojsonPage);
+    } catch (error) {
+      console.error('Error deleting GeoJSON file:', error);
+    }
+  };
+
+  const deleteAllGeojsonFiles = async () => {
+    try {
+      await axios.delete(`${API_BASE_URL}/delete-all-geojson/`);
+      await fetchUploadedGeojsonFiles(currentGeojsonPage);
+    } catch (error) {
+      console.error('Error deleting all GeoJSON files:', error);
+    }
+  };
+
+  const downloadGeojsonFile = async (filename: string) => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/download-geojson/${filename}`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+    } catch (error) {
+      console.error('Error downloading GeoJSON file:', error);
+    }
+  };
+
+  const downloadAllGeojsonFiles = async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/download-all-geojson/`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'all_geojson.zip');
+      document.body.appendChild(link);
+      link.click();
+    } catch (error) {
+      console.error('Error downloading all GeoJSON files:', error);
+    }
+  };
+
+  return {
+    geojsonUploadProgress,
+    setGeojsonUploadProgress,
+    geojsonFiles,
+    totalGeojsonFiles,
+    currentGeojsonPage,
+    geojsonSearchQuery,
+    setGeojsonSearchQuery,
+    geojsonErrorMessage,
+    selectedGeojsonFilename,
+    setSelectedGeojsonFilename,
+    fetchUploadedGeojsonFiles,
+    uploadGeojson,
+    deleteGeojsonFile,
+    deleteAllGeojsonFiles,
+    downloadGeojsonFile,
+    downloadAllGeojsonFiles,
+    geojsonFilesList,
+    fetchGeojsonFilesList,
+  };
+}

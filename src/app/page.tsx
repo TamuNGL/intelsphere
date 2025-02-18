@@ -81,8 +81,10 @@ import {
 } from "@/components/ui/sidebar"
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl"
 import ImageBrowser from '../components/ImageBrowser'
+import GeojsonBrowser from '../components/GeojsonBrowser';
 import { formatFileSize, formatDate } from '../utils/formatUtils';
-import useImages from '../hooks/useImages';
+import useImages from '@/hooks/useImages';
+import useGeojson from '@/hooks/useGeojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 // Dynamically import the Map component
@@ -103,6 +105,26 @@ export default function SatelliteImagePreprocessor() {
     selectedImage, setSelectedImage,
     thumbnailUrls, setThumbnailUrls
   } = useImages();
+
+  const {
+    geojsonUploadProgress,
+    geojsonFiles,
+    totalGeojsonFiles,
+    currentGeojsonPage,
+    geojsonSearchQuery,
+    setGeojsonSearchQuery,
+    geojsonErrorMessage,
+    selectedGeojsonFilename,
+    setSelectedGeojsonFilename,
+    fetchUploadedGeojsonFiles,
+    uploadGeojson,
+    deleteGeojsonFile,
+    deleteAllGeojsonFiles,
+    downloadGeojsonFile,
+    downloadAllGeojsonFiles,
+    geojsonFilesList,
+    fetchGeojsonFilesList,
+  } = useGeojson();
 
   const [isDarkMode, setIsDarkMode] = useLocalStorage<boolean>("isDarkMode", false);
 
@@ -156,24 +178,10 @@ export default function SatelliteImagePreprocessor() {
   const [enableRandomGrayscale, setEnableRandomGrayscale] = useLocalStorage<boolean>("enableRandomGrayscale", false);
   const [enableGaussianBlur, setEnableGaussianBlur] = useLocalStorage<boolean>("enableGaussianBlur", false);
   const [enableNormalization, setEnableNormalization] = useLocalStorage<boolean>("enableNormalization", false);
-
-  const [geojsonFile, setGeojsonFile] = useState<File | null>(null);
   const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
   const [status, setStatus] = useState<string>("")
-
-  const [geojsonUploadProgress, setGeojsonUploadProgress] = useState<number>(0);
-
-  const [geojsonFiles, setGeojsonFiles] = useState<UploadedGeoJSON[]>([]);
-  const [selectedGeojsonFilename, setSelectedGeojsonFilename] = useState<string | null>(null);
-
-  const [totalGeojsonFiles, setTotalGeojsonFiles] = useState<number>(0);
-  const [currentGeojsonPage, setCurrentGeojsonPage] = useState<number>(1);
-
-  const [geojsonSearchQuery, setGeojsonSearchQuery] = useState<string>('');
   const debouncedGeojsonSearchQuery = useDebounce(geojsonSearchQuery, 500);
 
-  const [isGeojsonLoading, setIsGeojsonLoading] = useState<boolean>(false);
-  const [geojsonErrorMessage, setGeojsonErrorMessage] = useState<string>('');
 
   interface UploadedGeoJSON {
     filename: string;
@@ -204,21 +212,6 @@ export default function SatelliteImagePreprocessor() {
     fetchUploadedGeojsonFiles();
   }, []);
 
-  const [geojsonFilesList, setGeojsonFilesList] = useState<string[]>([]);
-
-  useEffect(() => {
-    const fetchGeojsonFilesList = async () => {
-      try {
-        const response = await axios.get(`${API_BASE_URL}/geojson-files/`);
-        setGeojsonFilesList(response.data.files);
-      } catch (error) {
-        console.error('Error fetching GeoJSON files:', error);
-      }
-    };
-
-    fetchGeojsonFilesList();
-  }, []);
-
   useEffect(() => {
     fetchUploadedGeojsonFiles(1);
   }, [debouncedGeojsonSearchQuery]);
@@ -230,28 +223,6 @@ export default function SatelliteImagePreprocessor() {
     file_size: number;
     file_modified_time: number;
   }
-
-  const fetchUploadedGeojsonFiles = async (page = 1) => {
-    setIsGeojsonLoading(true);
-    try {
-      const response = await axios.get(`${API_BASE_URL}/uploaded-geojson/`, {
-        params: { page, page_size: PAGE_SIZE, search: geojsonSearchQuery },
-      });
-      const { files, total } = response.data;
-      setGeojsonFiles(files);
-      setTotalGeojsonFiles(total);
-      setCurrentGeojsonPage(page);
-      // Set the selected GeoJSON if not already set
-      if (!selectedGeojsonFilename && files.length > 0) {
-        setSelectedGeojsonFilename(files[0].filename);
-      }
-    } catch (error) {
-      setGeojsonErrorMessage('Failed to load GeoJSON files.');
-      console.error('Error fetching GeoJSON files:', error);
-    } finally {
-      setIsGeojsonLoading(false);
-    }
-  };
 
   const fetchUploadedImages = async (page = 1) => {
     setIsLoading(true);
@@ -275,53 +246,6 @@ export default function SatelliteImagePreprocessor() {
       setIsLoading(false);
     }
   };
-
-  const uploadGeojson = async (file: File) => {
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', `${API_BASE_URL}/upload-geojson/`);
-        xhr.setRequestHeader('Accept', 'application/json');
-
-        xhr.upload.addEventListener('progress', (event) => {
-          if (event.lengthComputable) {
-            const percentCompleted = Math.round((event.loaded * 100) / event.total);
-            setGeojsonUploadProgress(percentCompleted);
-            console.log(`GeoJSON Upload Progress: ${percentCompleted}%`);
-          }
-        });
-
-        xhr.addEventListener('load', () => {
-          if (xhr.status === 200) {
-            console.log('Response:', xhr.responseText);
-            alert('GeoJSON file uploaded successfully!');
-            setGeojsonUploadProgress(0); // Reset progress after successful upload
-            resolve();
-          } else {
-            console.error('Error:', xhr.responseText);
-            alert('Failed to upload GeoJSON file. Please check the console for details.');
-            setGeojsonUploadProgress(0); // Reset progress on error
-            reject(new Error(`Upload failed with status ${xhr.status}`));
-          }
-        });
-
-        xhr.addEventListener('error', () => {
-          console.error('Error:', xhr.responseText);
-          alert('Failed to upload GeoJSON file. Please check the console for details.');
-          setGeojsonUploadProgress(0); // Reset progress on error
-          reject(new Error('Upload failed'));
-        });
-
-        const formData = new FormData();
-        formData.append('file', file);
-        xhr.send(formData);
-      });
-      fetchUploadedGeojsonFiles(currentGeojsonPage);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
 
 
   const configurePreprocessor = async () => {
@@ -464,8 +388,10 @@ export default function SatelliteImagePreprocessor() {
 
         // Fetch preprocessed images to update thumbnails
         await fetchPreprocessedImages();
-        // NEW: Refresh the GeoJSON list too
+        // Refresh the GeoJSON list
         await fetchUploadedGeojsonFiles(currentGeojsonPage);
+        // Dispatch event to notify GeojsonBrowser to refresh its list immediately
+        window.dispatchEvent(new Event('geojsonUpdated'));
       }
     } catch (error) {
       console.error('Error fetching status:', error);
@@ -495,64 +421,12 @@ export default function SatelliteImagePreprocessor() {
   }, [debouncedSearchQuery])
 
 
-
-  const deleteGeojsonFile = async (filename: string) => {
-    try {
-      await axios.delete(`${API_BASE_URL}/delete-geojson/${filename}`);
-      fetchUploadedGeojsonFiles(currentGeojsonPage);
-    } catch (error) {
-      console.error('Error deleting GeoJSON file:', error);
-    }
-  };
-
-
-  const deleteAllGeojsonFiles = async () => {
-    try {
-      await axios.delete(`${API_BASE_URL}/delete-all-geojson/`);
-      fetchUploadedGeojsonFiles(currentGeojsonPage);
-    } catch (error) {
-      console.error('Error deleting all GeoJSON files:', error);
-    }
-  };
-
   const deleteAllPreprocessedImages = async () => {
     try {
       await axios.delete(`${API_BASE_URL}/delete-all-preprocessed-images/`);
       fetchPreprocessedImages(currentPreprocessedPage);
     } catch (error) {
       console.error('Error deleting all preprocessed images:', error);
-    }
-  };
-
-  const downloadAllImages = async () => {
-    try {
-      const response = await axios.get(`${API_BASE_URL}/download-all-images/`, {
-        responseType: 'blob',
-      });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'all_images.zip');
-      document.body.appendChild(link);
-      link.click();
-    } catch (error) {
-      console.error('Error downloading all images:', error);
-    }
-  };
-
-  const downloadAllGeojsonFiles = async () => {
-    try {
-      const response = await axios.get(`${API_BASE_URL}/download-all-geojson/`, {
-        responseType: 'blob',
-      });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'all_geojson.zip');
-      document.body.appendChild(link);
-      link.click();
-    } catch (error) {
-      console.error('Error downloading all GeoJSON files:', error);
     }
   };
 
@@ -572,21 +446,6 @@ export default function SatelliteImagePreprocessor() {
     }
   };
 
-  const downloadGeojsonFile = async (filename: string) => {
-    try {
-      const response = await axios.get(`${API_BASE_URL}/download-geojson/${filename}`, {
-        responseType: 'blob',
-      });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', filename);
-      document.body.appendChild(link);
-      link.click();
-    } catch (error) {
-      console.error('Error downloading GeoJSON file:', error);
-    }
-  };
 
   // State for preprocessed images
   const [preprocessedImages, setPreprocessedImages] = useState<UploadedImage[]>([]);
@@ -1688,121 +1547,7 @@ export default function SatelliteImagePreprocessor() {
             )}
 
             <ImageBrowser />
-
-            {/* GeoJSON Browser */}
-            <div className="p-4">
-              <h2 className="text-xl font-semibold mb-4">GeoJSON Files</h2>
-              <div className="flex justify-between items-center mb-4">
-                <Input
-                  placeholder="Search GeoJSON files..."
-                  value={geojsonSearchQuery}
-                  onChange={(e) => {
-                    setGeojsonSearchQuery(e.target.value);
-                  }}
-                  className="flex-grow mr-4"
-                />
-                <input
-                  id="hidden-geojson-file"
-                  type="file"
-                  accept=".geojson"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      setGeojsonFile(file);
-                      await uploadGeojson(file);
-                    }
-                  }}
-                />
-                <Button
-                  className="mr-2"
-                  onClick={() => document.getElementById("hidden-geojson-file")?.click()}
-                >
-                  Upload GeoJSON File
-                </Button>
-                {geojsonUploadProgress > 0 && geojsonUploadProgress < 100 && (
-                  <div className="mt-2">
-                    <Progress value={geojsonUploadProgress} />
-                    <p className="text-sm text-center">{geojsonUploadProgress}% uploaded</p>
-                  </div>
-                )}
-                <Button variant="outline" onClick={downloadAllGeojsonFiles} className="mr-2">
-                  Download All
-                </Button>
-                <Button variant="destructive" onClick={deleteAllGeojsonFiles}>
-                  Delete All
-                </Button>
-              </div>
-              {isGeojsonLoading && <div className="text-center">Loading...</div>}
-              {geojsonErrorMessage && <div className="text-red-500">{geojsonErrorMessage}</div>}
-
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Size</TableHead>
-                    <TableHead>Date Modified</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {geojsonFiles.map((file) => (
-                    <TableRow
-                      key={file.filename}
-                      className={`cursor-pointer ${selectedGeojsonFilename === file.filename ? ' font-semibold' : ''
-                        }`}
-                      onClick={() => setSelectedGeojsonFilename(file.filename)}
-                    >
-                      <TableCell>{file.filename}</TableCell>
-                      <TableCell>{formatFileSize(file.file_size)}</TableCell>
-                      <TableCell>{formatDate(file.file_modified_time)}</TableCell>
-                      <TableCell>
-                        <Button
-                          className="mr-2"
-                          variant="outline"
-                          size="icon"
-                          onClick={() => downloadGeojsonFile(file.filename)}
-                        >
-                          <Download className="h-4 w-4" />
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon">
-                              <Trash className="h-4 w-4 text-red-500" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>
-                                Are you sure you want to delete this file?
-                              </AlertDialogTitle>
-                              <AlertDialogDescription>
-                                This action cannot be undone.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <div className="flex justify-end space-x-2">
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => deleteGeojsonFile(file.filename)}>
-                                Delete
-                              </AlertDialogAction>
-                            </div>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              {/* Pagination Controls */}
-              <div className="flex justify-between items-center mt-4">
-                <Pagination
-                  currentPage={currentGeojsonPage}
-                  totalPages={Math.ceil(totalGeojsonFiles / 20)}
-                  onPageChange={(page) => fetchUploadedGeojsonFiles(page)}
-                />
-              </div>
-            </div>
+            <GeojsonBrowser />
 
             {/* Preprocessed Images */}
             <div className="p-4">
