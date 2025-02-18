@@ -14,8 +14,6 @@ import {
   Play,
   Moon,
   ScanEye,
-  Download,
-  Trash,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -46,31 +44,6 @@ import { Progress } from "@/components/ui/progress"
 import { Configuration, TransformationConfig } from '@/hooks/types';
 import 'react-lazy-load-image-component/src/effects/blur.css';
 import useDebounce from "@/hooks/useDebounce"
-import { Pagination } from "@/components/ui/pagination"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
-import {
-  Dialog,
-  DialogContent,
-  DialogTrigger,
-  DialogTitle
-} from "@/components/ui/dialog"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import 'leaflet/dist/leaflet.css';
 import useLocalStorage from "@/hooks/useLocalStorage";
 import {
@@ -82,7 +55,6 @@ import {
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl"
 import ImageBrowser from '../components/ImageBrowser'
 import GeojsonBrowser from '../components/GeojsonBrowser';
-import { formatFileSize, formatDate } from '../utils/formatUtils';
 import useImages from '@/hooks/useImages';
 import useGeojson from '@/hooks/useGeojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -227,8 +199,6 @@ export default function SatelliteImagePreprocessor() {
   useEffect(() => {
     fetchUploadedGeojsonFiles(1);
   }, [debouncedGeojsonSearchQuery]);
-
-
 
   const fetchUploadedImages = async (page = 1) => {
     setIsLoading(true);
