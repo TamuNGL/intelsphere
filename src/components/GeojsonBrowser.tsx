@@ -84,9 +84,29 @@ export default function GeojsonBrowser() {
                 <Button variant="outline" onClick={downloadAllGeojsonFiles} className="mr-2">
                     Download All
                 </Button>
-                <Button variant="destructive" onClick={deleteAllGeojsonFiles}>
-                    Delete All
-                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="destructive">
+                      Delete All
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        Are you sure you want to delete all GeoJSON files?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <div className="flex justify-end space-x-2">
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={deleteAllGeojsonFiles}>
+                        Delete All
+                      </AlertDialogAction>
+                    </div>
+                  </AlertDialogContent>
+                </AlertDialog>
             </div>
             {geojsonErrorMessage && <div className="text-red-500">{geojsonErrorMessage}</div>}
             <Table>

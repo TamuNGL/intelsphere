@@ -224,9 +224,29 @@ export default function ImageBrowser() {
                 <Button variant="outline" onClick={downloadAllImages} className="mr-2">
                     Download All
                 </Button>
-                <Button variant="destructive" onClick={deleteAllImages}>
-                    Delete All
-                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="destructive">
+                      Delete All
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        Are you sure you want to delete all uploaded images?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <div className="flex justify-end space-x-2">
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={deleteAllImages}>
+                        Delete All
+                      </AlertDialogAction>
+                    </div>
+                  </AlertDialogContent>
+                </AlertDialog>
             </div>
             {isLoading && <div className="text-center">Loading...</div>}
             {errorMessage && <div className="text-red-500">{errorMessage}</div>}
