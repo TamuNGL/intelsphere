@@ -85,7 +85,21 @@ export default function useGeojson() {
   const deleteGeojsonFile = async (filename: string) => {
     try {
       await axios.delete(`${API_BASE_URL}/delete-geojson/${filename}`);
-      await fetchUploadedGeojsonFiles(currentGeojsonPage);
+
+      const response = await axios.get(`${API_BASE_URL}/uploaded-geojson/`, {
+        params: { page: currentGeojsonPage, page_size: PAGE_SIZE, search: geojsonSearchQuery },
+      });
+      const { files, total } = response.data;
+      setGeojsonFiles(files);
+      setTotalGeojsonFiles(total);
+
+      if (selectedGeojsonFilename === filename) {
+        if (files.length > 0) {
+          setSelectedGeojsonFilename(files[0].filename);
+        } else {
+          setSelectedGeojsonFilename(null);
+        }
+      }
     } catch (error) {
       console.error('Error deleting GeoJSON file:', error);
     }
@@ -95,6 +109,9 @@ export default function useGeojson() {
     try {
       await axios.delete(`${API_BASE_URL}/delete-all-geojson/`);
       await fetchUploadedGeojsonFiles(currentGeojsonPage);
+
+      // Clear the selected file
+      setSelectedGeojsonFilename(null);
     } catch (error) {
       console.error('Error deleting all GeoJSON files:', error);
     }

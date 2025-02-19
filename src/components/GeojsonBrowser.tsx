@@ -16,9 +16,8 @@ import {
 import { Download, Trash } from "lucide-react";
 import { Progress } from '@/components/ui/progress';
 import { formatFileSize, formatDate } from '../utils/formatUtils';
-import useGeojson from '../hooks/useGeojson';
 
-export default function GeojsonBrowser() {
+export default function GeojsonBrowser({ geojson }: { geojson: ReturnType<typeof import("../hooks/useGeojson").default> }) {
     const {
         geojsonUploadProgress,
         geojsonFiles,
@@ -35,7 +34,7 @@ export default function GeojsonBrowser() {
         deleteAllGeojsonFiles,
         downloadGeojsonFile,
         downloadAllGeojsonFiles,
-    } = useGeojson();
+    } = geojson;
 
     // Refresh on custom event after geojson is transformed in the pipeline
     useEffect(() => {
@@ -69,6 +68,7 @@ export default function GeojsonBrowser() {
                         const file = e.target.files?.[0];
                         if (file) {
                             await uploadGeojson(file);
+                            e.target.value = '';
                         }
                     }}
                 />
