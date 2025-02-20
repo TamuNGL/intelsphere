@@ -33,7 +33,10 @@ export default function NavigationSidebar({
               size="icon"
               className={`rounded-lg ${activeTab === "database" ? "bg-muted" : ""}`}
               aria-label="Database"
-              onClick={() => setActiveTab("database")}
+              onClick={() => {
+                if (activeTab === "augmentation") toggleSidebarExternally();
+                setActiveTab("database");
+              }}
             >
               <DatabaseZap className="h-5 w-5" />
             </Button>
@@ -65,7 +68,10 @@ export default function NavigationSidebar({
               size="icon"
               className={`rounded-lg ${activeTab === "map" ? "bg-muted" : ""}`}
               aria-label="Map"
-              onClick={() => setActiveTab("map")}
+              onClick={() => {
+                if (activeTab === "augmentation") toggleSidebarExternally();
+                setActiveTab("map");
+              }}
             >
               <Map className="h-5 w-5" />
             </Button>
@@ -80,13 +86,13 @@ export default function NavigationSidebar({
               variant="ghost"
               size="icon"
               className="rounded-lg"
-              aria-label="Model"
+              aria-label="CV Model"
             >
               <Zap className="h-5 w-5" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={5}>
-            Model
+            CV Model
           </TooltipContent>
         </Tooltip>
         <Tooltip>

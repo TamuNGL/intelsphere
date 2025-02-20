@@ -324,26 +324,25 @@ export default function SatelliteImagePreprocessor() {
   return (
     <div className="grid h-screen w-full pl-[56px] bg-background text-foreground relative overflow-hidden">
       <NavigationSidebar isDarkMode={isDarkMode} toggleTheme={toggleTheme} setActiveTab={setActiveTab} activeTab={activeTab} />
-
       <div className="flex flex-col h-full overflow-hidden">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-background/80 backdrop-blur-sm px-6">
           <h1 className="text-lg font-semibold text-foreground">Satellite Image Preprocessor</h1>
           <SettingsDrawer batchSize={batchSize} setBatchSize={setBatchSize} />
         </header>
         <main className="flex flex-1 overflow-hidden">
-          <div className="flex border-r bg-background/80 backdrop-blur-sm">
-            <SidebarComponent
-              isPolling={isPolling}
-              progress={progress}
-              status={status}
-              handleRunPipeline={handleRunPipeline}
-              uploadedImagesLength={uploadedImages.length}
-              selectedGeojsonFilename={geojson.selectedGeojsonFilename || ""}
-            />
-          </div>
-
+          {activeTab === "augmentation" && (
+            <div className="flex border-r bg-background/80 backdrop-blur-sm">
+              <SidebarComponent
+                isPolling={isPolling}
+                progress={progress}
+                status={status}
+                handleRunPipeline={handleRunPipeline}
+                uploadedImagesLength={uploadedImages.length}
+                selectedGeojsonFilename={geojson.selectedGeojsonFilename || ""}
+              />
+            </div>
+          )}
           <div className="flex-1 overflow-auto">
-
             {activeTab === "database" && (
               <>
                 <ImageBrowser />
@@ -351,15 +350,15 @@ export default function SatelliteImagePreprocessor() {
                 <PreprocessedImagesBrowser />
               </>
             )}
-
             {activeTab === "map" && (
-              <div className="h-3/4 border overflow-hidden w-full">
+              <div className="h-full border overflow-hidden w-full">
                 <Map />
               </div>
             )}
             {activeTab === "augmentation" && (
               <>
-                {/* <AugmentationComponent /> */}
+                <GeojsonBrowser geojson={geojson} />
+                <PreprocessedImagesBrowser />
               </>
             )}
           </div>
