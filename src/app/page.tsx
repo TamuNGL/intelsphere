@@ -90,7 +90,8 @@ export default function SatelliteImagePreprocessor() {
   const [isPolling, setIsPolling] = useState<boolean>(false)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  const [showMap, setShowMap] = useLocalStorage<boolean>("showMap", true);
+  const [activeTab, setActiveTab] = useState<"database" | "map" | "augmentation">("database");
+
   const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
   const [status, setStatus] = useState<string>("")
   const debouncedGeojsonSearchQuery = useDebounce(geojson.geojsonSearchQuery, 500);
@@ -322,7 +323,7 @@ export default function SatelliteImagePreprocessor() {
 
   return (
     <div className="grid h-screen w-full pl-[56px] bg-background text-foreground relative overflow-hidden">
-      <NavigationSidebar isDarkMode={isDarkMode} toggleTheme={toggleTheme} />
+      <NavigationSidebar isDarkMode={isDarkMode} toggleTheme={toggleTheme} setActiveTab={setActiveTab} activeTab={activeTab} />
 
       <div className="flex flex-col h-full overflow-hidden">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-background/80 backdrop-blur-sm px-6">
@@ -343,14 +344,24 @@ export default function SatelliteImagePreprocessor() {
 
           <div className="flex-1 overflow-auto">
 
-            {showMap && (
+            {activeTab === "database" && (
+              <>
+                <ImageBrowser />
+                <GeojsonBrowser geojson={geojson} />
+                <PreprocessedImagesBrowser />
+              </>
+            )}
+
+            {activeTab === "map" && (
               <div className="h-3/4 border overflow-hidden w-full">
                 <Map />
               </div>
             )}
-            <ImageBrowser />
-            <GeojsonBrowser geojson={geojson} />
-            <PreprocessedImagesBrowser />
+            {activeTab === "augmentation" && (
+              <>
+                {/* <AugmentationComponent /> */}
+              </>
+            )}
           </div>
         </main>
       </div>

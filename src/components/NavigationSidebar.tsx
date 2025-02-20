@@ -5,7 +5,19 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl";
 
-export default function NavigationSidebar({ isDarkMode, toggleTheme }: { isDarkMode: boolean, toggleTheme: () => void }) {
+interface NavigationSidebarProps {
+  isDarkMode: boolean;
+  toggleTheme: () => void;
+  setActiveTab: React.Dispatch<React.SetStateAction<"database" | "map" | "augmentation">>;
+  activeTab: "database" | "map" | "augmentation";
+}
+
+export default function NavigationSidebar({
+  isDarkMode,
+  toggleTheme,
+  setActiveTab,
+  activeTab,
+}: NavigationSidebarProps) {
   return (
     <aside className="fixed inset-y-0 left-0 z-20 flex h-full w-14 flex-col border-r bg-background/80 backdrop-blur-sm">
       <div className="border-b p-2">
@@ -19,8 +31,9 @@ export default function NavigationSidebar({ isDarkMode, toggleTheme }: { isDarkM
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-lg"
+              className={`rounded-lg ${activeTab === "database" ? "bg-muted" : ""}`}
               aria-label="Database"
+              onClick={() => setActiveTab("database")}
             >
               <DatabaseZap className="h-5 w-5" />
             </Button>
@@ -34,9 +47,9 @@ export default function NavigationSidebar({ isDarkMode, toggleTheme }: { isDarkM
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-lg bg-muted"
+              className={`rounded-lg ${activeTab === "augmentation" ? "bg-muted" : ""}`}
               aria-label="Augmentation"
-              onClick={toggleSidebarExternally}
+              onClick={() => { setActiveTab("augmentation"); toggleSidebarExternally(); }}
             >
               <Layers className="h-5 w-5" />
             </Button>
@@ -50,8 +63,9 @@ export default function NavigationSidebar({ isDarkMode, toggleTheme }: { isDarkM
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-lg"
+              className={`rounded-lg ${activeTab === "map" ? "bg-muted" : ""}`}
               aria-label="Map"
+              onClick={() => setActiveTab("map")}
             >
               <Map className="h-5 w-5" />
             </Button>
