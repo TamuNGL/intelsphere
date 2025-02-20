@@ -1,6 +1,6 @@
 "use client"
 import React from 'react';
-import { Image as ImageIcon, Layers, Zap, ScanEye, HelpCircle, User, Sun, Moon } from "lucide-react";
+import { Image as ImageIcon, Layers, Zap, ScanEye, HelpCircle, User, Sun, Moon, DatabaseZap, Eye, Map } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl";
@@ -10,24 +10,39 @@ export default function NavigationSidebar({ isDarkMode, toggleTheme }: { isDarkM
     <aside className="fixed inset-y-0 left-0 z-20 flex h-full w-14 flex-col border-r bg-background/80 backdrop-blur-sm">
       <div className="border-b p-2">
         <Button variant="outline" size="icon" aria-label="Home">
-          <ImageIcon className="h-5 w-5 fill-foreground" />
+          <Eye className="h-5 w-5" />
         </Button>
       </div>
       <nav className="grid gap-1 p-2">
+      <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-lg"
+              aria-label="Database"
+            >
+              <DatabaseZap className="h-5 w-5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={5}>
+            Database
+          </TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
               className="rounded-lg bg-muted"
-              aria-label="Preprocessor"
+              aria-label="Augmentation"
               onClick={toggleSidebarExternally}
             >
               <Layers className="h-5 w-5" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={5}>
-            Preprocessor
+            Augmentation
           </TooltipContent>
         </Tooltip>
         <Tooltip>
@@ -36,7 +51,22 @@ export default function NavigationSidebar({ isDarkMode, toggleTheme }: { isDarkM
               variant="ghost"
               size="icon"
               className="rounded-lg"
-              aria-label="Transformation"
+              aria-label="Map"
+            >
+              <Map className="h-5 w-5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={5}>
+            Map
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-lg"
+              aria-label="Model"
             >
               <Zap className="h-5 w-5" />
             </Button>
