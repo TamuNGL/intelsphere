@@ -11,7 +11,6 @@ import {
   Settings,
   HelpCircle,
   User,
-  Play,
   Moon,
   ScanEye,
 } from "lucide-react"
@@ -31,19 +30,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Progress } from "@/components/ui/progress"
 import { Configuration, TransformationConfig } from '@/hooks/types';
 import 'react-lazy-load-image-component/src/effects/blur.css';
 import useDebounce from "@/hooks/useDebounce"
 import 'leaflet/dist/leaflet.css';
 import useLocalStorage from "@/hooks/useLocalStorage";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-} from "@/components/ui/sidebar"
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl"
 import ImageBrowser from '../components/ImageBrowser'
 import GeojsonBrowser from '../components/GeojsonBrowser';
@@ -52,8 +43,8 @@ import useGeojson from '@/hooks/useGeojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import PreprocessedImagesBrowser from '../components/PreprocessedImagesBrowser';
 import usePreprocessedImages from '@/hooks/usePreprocessedImages';
-import TransformationOptions from '../components/TransformationOptions';
 import useTransformationOptions from '@/hooks/useTransformationOptions';
+import SidebarComponent from '../components/Sidebar';
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
@@ -497,50 +488,15 @@ export default function SatelliteImagePreprocessor() {
         </header>
         <main className="flex flex-1 overflow-hidden">
           <div className="flex border-r bg-background/80 backdrop-blur-sm">
-              <Sidebar className="flex flex-col h-full">
-                <div className="flex-grow overflow-auto">
-                  <Tabs defaultValue="preprocessing" className="w-full overflow-auto">
-                    <SidebarHeader>
-                      <TabsList className="grid w-full grid-cols-2">
-                        <TabsTrigger value="preprocessing" className="rounded-lg">Preprocessing</TabsTrigger>
-                        <TabsTrigger value="transformation" className="rounded-lg">Transformation</TabsTrigger>
-                      </TabsList>
-                    </SidebarHeader>
-                    <SidebarContent>
-                      <TabsContent value="preprocessing" className="mt-0">
-                        <div className="flex-1 overflow-auto p-4">
-                        </div>
-                      </TabsContent>
-                      <TabsContent value="transformation" className="mt-0">
-                        <div className="flex-1 overflow-auto p-4">
-                          <TransformationOptions/>
-                        </div>
-                      </TabsContent>
-                    </SidebarContent>
-                  </Tabs>
-                </div>
-                <SidebarFooter>
-                  <div className="border-t p-4">
-                    {isPolling && (
-                      <div className="mb-4">
-                        <Progress value={progress} />
-                        <p className="mt-2 text-center">{status} - {progress}%</p>
-                      </div>
-                    )}
-                    <Button
-                      className="w-full gap-2"
-                      onClick={handleRunPipeline}
-                      disabled={uploadedImages.length === 0 || !geojson.selectedGeojsonFilename}
-                    >
-                      <Play className="h-4 w-4" />
-                      Run Preprocessing Pipeline
-                    </Button>
-                    {status && !isPolling && <p className="mt-2 text-center">{status}</p>}
-                  </div>
-                </SidebarFooter>
-              </Sidebar>
+            <SidebarComponent
+              isPolling={isPolling}
+              progress={progress}
+              status={status}
+              handleRunPipeline={handleRunPipeline}
+              uploadedImagesLength={uploadedImages.length}
+              selectedGeojsonFilename={geojson.selectedGeojsonFilename || ""}
+            />
           </div>
-
 
           <div className="flex-1 overflow-auto">
 
