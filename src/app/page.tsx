@@ -8,23 +8,12 @@ import {
   Layers,
   Zap,
   Sun,
-  Settings,
   HelpCircle,
   User,
   Moon,
   ScanEye,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Tooltip,
   TooltipContent,
@@ -45,6 +34,7 @@ import PreprocessedImagesBrowser from '../components/PreprocessedImagesBrowser';
 import usePreprocessedImages from '@/hooks/usePreprocessedImages';
 import useTransformationOptions from '@/hooks/useTransformationOptions';
 import SidebarComponent from '../components/Sidebar';
+import SettingsDrawer from '../components/SettingsDrawer';
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
@@ -456,35 +446,7 @@ export default function SatelliteImagePreprocessor() {
       <div className="flex flex-col h-full overflow-hidden">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-background/80 backdrop-blur-sm px-6">
           <h1 className="text-lg font-semibold text-foreground">Satellite Image Preprocessor</h1>
-          <Drawer>
-            <DrawerTrigger asChild>
-              <Button variant="outline" size="sm" className="ml-auto gap-1.5">
-                <Settings className="h-4 w-4" />
-                Settings
-              </Button>
-            </DrawerTrigger>
-            <DrawerContent>
-              <DrawerHeader>
-                <DrawerTitle className="text-foreground">Preprocessor Settings</DrawerTitle>
-                <DrawerDescription className="text-muted-foreground">
-                  Configure global settings for the image preprocessor.
-                </DrawerDescription>
-              </DrawerHeader>
-              <div className="grid gap-4 p-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="batch-size" className="text-foreground">Batch Size</Label>
-                  <Input
-                    id="batch-size"
-                    type="number"
-                    value={batchSize}
-                    onChange={(e) => setBatchSize(Number(e.target.value))}
-                    min={1}
-                    className="text-foreground"
-                  />
-                </div>
-              </div>
-            </DrawerContent>
-          </Drawer>
+          <SettingsDrawer batchSize={batchSize} setBatchSize={setBatchSize} />
         </header>
         <main className="flex flex-1 overflow-hidden">
           <div className="flex border-r bg-background/80 backdrop-blur-sm">
@@ -505,9 +467,8 @@ export default function SatelliteImagePreprocessor() {
                 <Map />
               </div>
             )}
-
             <ImageBrowser />
-            <GeojsonBrowser geojson={geojson} />  {/* pass the geojson object */}
+            <GeojsonBrowser geojson={geojson} />
             <PreprocessedImagesBrowser />
           </div>
         </main>
