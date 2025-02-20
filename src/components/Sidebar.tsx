@@ -31,8 +31,8 @@ export default function SidebarComponent({
   return (
     <Sidebar className="flex flex-col h-full">
       <div className="flex-grow overflow-auto">
-        <Tabs defaultValue="preprocessing" className="w-full overflow-auto">
-          <SidebarHeader>
+        <Tabs defaultValue="transformation" className="w-full overflow-auto">
+          {/* <SidebarHeader>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="preprocessing" className="rounded-lg">
                 Preprocessing
@@ -41,13 +41,12 @@ export default function SidebarComponent({
                 Transformation
               </TabsTrigger>
             </TabsList>
-          </SidebarHeader>
+          </SidebarHeader> */}
           <SidebarContent>
-            <TabsContent value="preprocessing" className="mt-0">
+            {/* <TabsContent value="preprocessing" className="mt-0">
               <div className="flex-1 overflow-auto p-4">
-                {/* ...existing content... */}
               </div>
-            </TabsContent>
+            </TabsContent> */}
             <TabsContent value="transformation" className="mt-0">
               <div className="flex-1 overflow-auto p-4">
                 <TransformationOptions />

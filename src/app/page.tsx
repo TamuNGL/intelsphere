@@ -90,7 +90,7 @@ export default function SatelliteImagePreprocessor() {
   const [isPolling, setIsPolling] = useState<boolean>(false)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  const [activeTab, setActiveTab] = useState<"database" | "map" | "augmentation">("database");
+  const [activeTab, setActiveTab] = useState<"database" | "map" | "visualization" | "augmentation">("database");
 
   const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
   const [status, setStatus] = useState<string>("")
@@ -348,6 +348,10 @@ export default function SatelliteImagePreprocessor() {
                 <ImageBrowser />
                 <GeojsonBrowser geojson={geojson} />
                 <PreprocessedImagesBrowser />
+              </>
+            )}
+            {activeTab === "visualization" && (
+              <>
               </>
             )}
             {activeTab === "map" && (

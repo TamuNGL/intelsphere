@@ -1,6 +1,6 @@
 "use client"
 import React from 'react';
-import { Image as ImageIcon, Layers, Zap, ScanEye, HelpCircle, User, Sun, Moon, DatabaseZap, Eye, Map } from "lucide-react";
+import { Image as ImageIcon, Layers, Zap, ScanEye, HelpCircle, User, Sun, Moon, DatabaseZap, Eye, Map, ChartBar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl";
@@ -8,8 +8,8 @@ import { toggleSidebarExternally } from "@/components/ui/sidebarControl";
 interface NavigationSidebarProps {
   isDarkMode: boolean;
   toggleTheme: () => void;
-  setActiveTab: React.Dispatch<React.SetStateAction<"database" | "map" | "augmentation">>;
-  activeTab: "database" | "map" | "augmentation";
+  setActiveTab: React.Dispatch<React.SetStateAction<"database" | "map" | "visualization" | "augmentation">>;
+  activeTab: "database" | "map" | "visualization" | "augmentation";
 }
 
 export default function NavigationSidebar({
@@ -59,6 +59,25 @@ export default function NavigationSidebar({
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={5}>
             Augmentation
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`rounded-lg ${activeTab === "visualization" ? "bg-muted" : ""}`}
+              aria-label="Visualization"
+              onClick={() => {
+                if (activeTab === "augmentation") toggleSidebarExternally();
+                setActiveTab("visualization");
+              }}
+            >
+              <ChartBar className="h-5 w-5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={5}>
+            Visualization
           </TooltipContent>
         </Tooltip>
         <Tooltip>
