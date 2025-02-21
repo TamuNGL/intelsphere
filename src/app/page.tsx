@@ -19,6 +19,7 @@ import useTransformationOptions from '@/hooks/useTransformationOptions';
 import SidebarComponent from '../components/Sidebar';
 import SettingsDrawer from '../components/SettingsDrawer';
 import NavigationSidebar from '../components/NavigationSidebar';
+// import {Visualization} from '../components/Visualization';
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
@@ -90,7 +91,11 @@ export default function SatelliteImagePreprocessor() {
   const [isPolling, setIsPolling] = useState<boolean>(false)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  const [activeTab, setActiveTab] = useState<"database" | "map" | "visualization" | "augmentation">("database");
+  const [activeTabState, setActiveTabState] = useLocalStorage<"database" | "map" | "visualization" | "augmentation">("activeTab", "database");
+
+  const setActiveTab = (newTab: "database" | "map" | "visualization" | "augmentation") => {
+    setActiveTabState(newTab);
+  };
 
   const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
   const [status, setStatus] = useState<string>("")
@@ -323,14 +328,14 @@ export default function SatelliteImagePreprocessor() {
 
   return (
     <div className="grid h-screen w-full pl-[56px] bg-background text-foreground relative overflow-hidden">
-      <NavigationSidebar isDarkMode={isDarkMode} toggleTheme={toggleTheme} setActiveTab={setActiveTab} activeTab={activeTab} />
+      <NavigationSidebar isDarkMode={isDarkMode} toggleTheme={toggleTheme} setActiveTab={setActiveTab} activeTab={activeTabState} />
       <div className="flex flex-col h-full overflow-hidden">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-background/80 backdrop-blur-sm px-6">
           <h1 className="text-lg font-semibold text-foreground">Satellite Image Preprocessor</h1>
           <SettingsDrawer batchSize={batchSize} setBatchSize={setBatchSize} />
         </header>
         <main className="flex flex-1 overflow-hidden">
-          {activeTab === "augmentation" && (
+          {activeTabState === "augmentation" && (
             <div className="flex border-r bg-background/80 backdrop-blur-sm">
               <SidebarComponent
                 isPolling={isPolling}
@@ -343,23 +348,24 @@ export default function SatelliteImagePreprocessor() {
             </div>
           )}
           <div className="flex-1 overflow-auto">
-            {activeTab === "database" && (
+            {activeTabState === "database" && (
               <>
                 <ImageBrowser />
                 <GeojsonBrowser geojson={geojson} />
                 <PreprocessedImagesBrowser />
               </>
             )}
-            {activeTab === "visualization" && (
-              <>
-              </>
+            {activeTabState === "visualization" && (
+              <div className="flex-1 overflow-auto p-4">
+                {/* <Visualization geojson={geojson} /> */}
+              </div>
             )}
-            {activeTab === "map" && (
+            {activeTabState === "map" && (
               <div className="h-full border overflow-hidden w-full">
                 <Map />
               </div>
             )}
-            {activeTab === "augmentation" && (
+            {activeTabState === "augmentation" && (
               <>
                 <GeojsonBrowser geojson={geojson} />
                 <PreprocessedImagesBrowser />

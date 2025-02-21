@@ -8,7 +8,7 @@ import { toggleSidebarExternally } from "@/components/ui/sidebarControl";
 interface NavigationSidebarProps {
   isDarkMode: boolean;
   toggleTheme: () => void;
-  setActiveTab: React.Dispatch<React.SetStateAction<"database" | "map" | "visualization" | "augmentation">>;
+  setActiveTab: (value: "database" | "map" | "visualization" | "augmentation") => void;
   activeTab: "database" | "map" | "visualization" | "augmentation";
 }
 
