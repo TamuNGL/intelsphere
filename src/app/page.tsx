@@ -19,12 +19,21 @@ import useTransformationOptions from '@/hooks/useTransformationOptions';
 import SidebarComponent from '../components/Sidebar';
 import SettingsDrawer from '../components/SettingsDrawer';
 import NavigationSidebar from '../components/NavigationSidebar';
+import { TransformationOptionsProvider } from "@/components/context/TransformationOptionsContext";
 // import {Visualization} from '../components/Visualization';
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
 
 export default function SatelliteImagePreprocessor() {
+  return (
+    <TransformationOptionsProvider>
+      <SatelliteImagePreprocessorInner />
+    </TransformationOptionsProvider>
+  )
+}
+
+function SatelliteImagePreprocessorInner() {
   const {
     searchQuery,
     uploadedImages, 
