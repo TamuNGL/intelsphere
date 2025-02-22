@@ -3,38 +3,30 @@ import maplibregl from 'maplibre-gl';
 import { Feature, Geometry } from 'geojson';
 import { API_BASE_URL } from '../constants';
 
-const Map = () => {
+const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | null }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const [features, setFeatures] = useState<Feature<Geometry>[]>([]);
 
+  // Fetch only the selected GeoJSON file when it changes
   useEffect(() => {
-    // Fetch list of geojson file names from backend endpoint
-    fetch(`${API_BASE_URL}/geojson-files/`)
-      .then(res => res.json())
-      .then((data: { files: string[] }) => {
-        const fileRequests = data.files.map(filename =>
-          fetch(`${API_BASE_URL}/static/geojson/${filename}`)
-            .then(res => res.json())
-            .catch(err => {
-              console.error(`Error loading ${filename}:`, err);
-              return null;
-            })
-        );
-        return Promise.all(fileRequests);
-      })
-      .then(allData => {
-        const allFeatures = allData.reduce((acc: Feature<Geometry>[], cur) => {
-          if (cur && cur.features) {
-            acc.push(...cur.features);
+    if (selectedGeojsonFilename) {
+      fetch(`${API_BASE_URL}/static/geojson/${selectedGeojsonFilename}`)
+        .then(res => res.json())
+        .then((data) => {
+          if (data && data.features) {
+            setFeatures(data.features);
+          } else {
+            setFeatures([]);
           }
-          return acc;
-        }, []);
-        setFeatures(allFeatures);
-      })
-      .catch(err => {
-        console.error('Error fetching geojson files:', err);
-      });
-  }, []);
+        })
+        .catch(err => {
+          console.error(`Error loading ${selectedGeojsonFilename}:`, err);
+          setFeatures([]);
+        });
+    } else {
+      setFeatures([]);
+    }
+  }, [selectedGeojsonFilename]);
 
   useEffect(() => {
     if (mapContainerRef.current && features.length) {

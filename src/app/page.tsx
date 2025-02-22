@@ -371,7 +371,7 @@ function SatelliteImagePreprocessorInner() {
             )}
             {activeTabState === "map" && (
               <div className="h-full border overflow-hidden w-full">
-                <Map />
+                <Map selectedGeojsonFilename={geojson.selectedGeojsonFilename} />
               </div>
             )}
             {activeTabState === "augmentation" && (
