@@ -20,7 +20,7 @@ import SidebarComponent from '../components/Sidebar';
 import SettingsDrawer from '../components/SettingsDrawer';
 import NavigationSidebar from '../components/NavigationSidebar';
 import { TransformationOptionsProvider } from "@/components/context/TransformationOptionsContext";
-// import {Visualization} from '../components/Visualization';
+import { ClassDistribution } from "@/components/ClassDistribution";
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
@@ -100,9 +100,9 @@ function SatelliteImagePreprocessorInner() {
   const [isPolling, setIsPolling] = useState<boolean>(false)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  const [activeTabState, setActiveTabState] = useLocalStorage<"database" | "map" | "visualization" | "augmentation">("activeTab", "database");
+  const [activeTabState, setActiveTabState] = useLocalStorage<"database" | "map" | "visualization" | "augmentation" | "diffusion">("activeTab", "database");
 
-  const setActiveTab = (newTab: "database" | "map" | "visualization" | "augmentation") => {
+  const setActiveTab = (newTab: "database" | "map" | "visualization" | "augmentation" | "diffusion") => {
     setActiveTabState(newTab);
   };
 
@@ -356,7 +356,7 @@ function SatelliteImagePreprocessorInner() {
               />
             </div>
           )}
-          <div className="flex-1 overflow-auto">
+          <div className="overflow-auto w-full">
             {activeTabState === "database" && (
               <>
                 <ImageBrowser />
@@ -364,22 +364,30 @@ function SatelliteImagePreprocessorInner() {
                 <PreprocessedImagesBrowser />
               </>
             )}
-            {activeTabState === "visualization" && (
-              <div className="flex-1 overflow-auto p-4">
-                {/* <Visualization geojson={geojson} /> */}
-              </div>
-            )}
-            {activeTabState === "map" && (
-              <div className="h-full border overflow-hidden w-full">
-                <Map selectedGeojsonFilename={geojson.selectedGeojsonFilename} />
-              </div>
-            )}
             {activeTabState === "augmentation" && (
               <>
                 <GeojsonBrowser geojson={geojson} />
                 <PreprocessedImagesBrowser />
               </>
             )}
+            {activeTabState === "diffusion" && (
+              <>
+              </>
+            )}
+            {activeTabState === "visualization" && (
+              <>
+                <GeojsonBrowser geojson={geojson} />
+                <div className="p-4">
+                  <ClassDistribution selectedGeojsonFilename={geojson.selectedGeojsonFilename}/>
+                </div>
+              </>
+            )}
+            {activeTabState === "map" && (
+              <div className="h-full border overflow-hidden w-full">
+                <Map selectedGeojsonFilename={geojson.selectedGeojsonFilename} />
+              </div>
+            )}
+
           </div>
         </main>
       </div>

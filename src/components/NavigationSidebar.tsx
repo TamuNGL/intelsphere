@@ -1,6 +1,6 @@
 "use client"
 import React from 'react';
-import { Image as ImageIcon, Layers, Zap, ScanEye, HelpCircle, User, Sun, Moon, DatabaseZap, Eye, Map, ChartBar } from "lucide-react";
+import { Image as ImageIcon, Layers, Zap, ScanEye, HelpCircle, User, Sun, Moon, DatabaseZap, Eye, Map, ChartBar, Scale3d } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toggleSidebarExternally } from "@/components/ui/sidebarControl";
@@ -8,8 +8,8 @@ import { toggleSidebarExternally } from "@/components/ui/sidebarControl";
 interface NavigationSidebarProps {
   isDarkMode: boolean;
   toggleTheme: () => void;
-  setActiveTab: (value: "database" | "map" | "visualization" | "augmentation") => void;
-  activeTab: "database" | "map" | "visualization" | "augmentation";
+  setActiveTab: (value: "database" | "map" | "visualization" | "augmentation" | "diffusion") => void;
+  activeTab: "database" | "map" | "visualization" | "augmentation" | "diffusion";
 }
 
 export default function NavigationSidebar({
@@ -54,11 +54,27 @@ export default function NavigationSidebar({
               aria-label="Augmentation"
               onClick={() => { setActiveTab("augmentation"); toggleSidebarExternally(); }}
             >
-              <Layers className="h-5 w-5" />
+              <Scale3d className="h-5 w-5" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={5}>
             Augmentation
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`rounded-lg ${activeTab === "diffusion" ? "bg-muted" : ""}`}
+              aria-label="Diffusion-based Augmentation"
+              onClick={() => { setActiveTab("diffusion"); toggleSidebarExternally(); }}
+            >
+              <Layers className="h-5 w-5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={5}>
+          Diffusion-based Augmentation
           </TooltipContent>
         </Tooltip>
         <Tooltip>
