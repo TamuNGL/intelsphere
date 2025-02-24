@@ -8,9 +8,14 @@ import { Label } from "@/components/ui/label";
 interface SettingsDrawerProps {
   batchSize: number;
   setBatchSize: (value: number) => void;
+  apiBaseUrl: string;
+  setApiBaseUrl: (value: string) => void;
+  pageSize: number;
+  setPageSize: (value: number) => void;
+  onApply: () => void;
 }
 
-const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize }) => {
+const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize, apiBaseUrl, setApiBaseUrl, pageSize, setPageSize, onApply }) => {
   return (
     <Drawer>
       <DrawerTrigger asChild>
@@ -38,6 +43,30 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize
               className="text-foreground"
             />
           </div>
+          <div className="grid gap-2">
+            <Label htmlFor="api-base-url" className="text-foreground">API Base URL</Label>
+            <Input
+              id="api-base-url"
+              type="text"
+              value={apiBaseUrl}
+              onChange={(e) => setApiBaseUrl(e.target.value)}
+              className="text-foreground"
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="page-size" className="text-foreground">Page Size</Label>
+            <Input
+              id="page-size"
+              type="number"
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              min={1}
+              className="text-foreground"
+            />
+          </div>
+          <Button onClick={onApply} variant="outline" className="w-full">
+            Apply
+          </Button>
         </div>
       </DrawerContent>
     </Drawer>
