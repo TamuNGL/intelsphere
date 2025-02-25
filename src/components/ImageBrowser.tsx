@@ -26,9 +26,9 @@ import {
 import { Progress } from '@/components/ui/progress';
 import { formatFileSize, formatDate } from '../utils/formatUtils';
 import useImages from '../hooks/useImages';
+import useSettings from '../hooks/useSettings';
 
 import axios from 'axios';
-import { API_BASE_URL, PAGE_SIZE } from "../constants";
 
 export default function ImageBrowser() {
     const {
@@ -44,6 +44,7 @@ export default function ImageBrowser() {
         selectedImageId, setSelectedImageId,
         selectedImage, setSelectedImage
     } = useImages();
+    const { apiBaseUrl, pageSize } = useSettings();
 
     const uploadImages = async (files: FileList | null) => {
         if (!files || files.length === 0) {
@@ -54,7 +55,7 @@ export default function ImageBrowser() {
         try {
             await new Promise<void>((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
-                xhr.open('POST', `${API_BASE_URL}/upload-images/`);
+                xhr.open('POST', `${apiBaseUrl}/upload-images/`);
                 xhr.setRequestHeader('Accept', 'application/json');
 
                 xhr.upload.addEventListener('progress', (event) => {
@@ -117,8 +118,8 @@ export default function ImageBrowser() {
     const fetchUploadedImages = async (page = 1) => {
         setIsLoading(true);
         try {
-            const response = await axios.get(`${API_BASE_URL}/uploaded-images/`, {
-                params: { page, page_size: PAGE_SIZE, search: searchQuery },
+            const response = await axios.get(`${apiBaseUrl}/uploaded-images/`, {
+                params: { page, page_size: pageSize, search: searchQuery },
             });
             const { images, total } = response.data;
             setUploadedImages(images);
@@ -138,7 +139,7 @@ export default function ImageBrowser() {
 
     const downloadImage = async (imageName: string) => {
         try {
-            const response = await axios.get(`${API_BASE_URL}/download-image/${imageName}`, {
+            const response = await axios.get(`${apiBaseUrl}/download-image/${imageName}`, {
                 responseType: 'blob',
             });
             const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -154,7 +155,7 @@ export default function ImageBrowser() {
 
     const downloadAllImages = async () => {
         try {
-            const response = await axios.get(`${API_BASE_URL}/download-all-images/`, {
+            const response = await axios.get(`${apiBaseUrl}/download-all-images/`, {
                 responseType: 'blob',
             });
             const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -170,7 +171,7 @@ export default function ImageBrowser() {
 
     const deleteImage = async (imageName: string) => {
         try {
-            await axios.delete(`${API_BASE_URL}/delete-image/${imageName}`)
+            await axios.delete(`${apiBaseUrl}/delete-image/${imageName}`)
             // Refresh the list after deletion
             fetchUploadedImages(currentPage)
         } catch (error) {
@@ -180,7 +181,7 @@ export default function ImageBrowser() {
 
     const deleteAllImages = async () => {
         try {
-            await axios.delete(`${API_BASE_URL}/delete-all-images/`);
+            await axios.delete(`${apiBaseUrl}/delete-all-images/`);
             fetchUploadedImages(currentPage);
         } catch (error) {
             console.error('Error deleting all images:', error);

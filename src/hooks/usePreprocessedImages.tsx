@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { API_BASE_URL, PAGE_SIZE } from '../constants';
+import useSettings from "./useSettings";
 
 export default function usePreprocessedImages() {
   const [totalPreprocessedImages, setTotalPreprocessedImages] = useState<number>(0);
@@ -18,11 +18,13 @@ export default function usePreprocessedImages() {
     file_modified_time: number;
   }
 
+  const { apiBaseUrl, pageSize } = useSettings();
+
   const fetchPreprocessedImages = async (page = 1) => {
     setIsPreprocessedLoading(true);
     try {
-      const response = await axios.get(`${API_BASE_URL}/preprocessed-images/`, {
-        params: { page, page_size: PAGE_SIZE, search: preprocessedSearchQuery },
+      const response = await axios.get(`${apiBaseUrl}/preprocessed-images/`, {
+        params: { page, page_size: pageSize, search: preprocessedSearchQuery },
       });
       const { images, total } = response.data;
       setPreprocessedImages(images);
@@ -38,7 +40,7 @@ export default function usePreprocessedImages() {
 
   const deletePreprocessedImage = async (imageName: string) => {
     try {
-      await axios.delete(`${API_BASE_URL}/delete-image/${imageName}`);
+      await axios.delete(`${apiBaseUrl}/delete-image/${imageName}`);
       fetchPreprocessedImages(currentPreprocessedPage);
     } catch (error) {
       console.error('Error deleting preprocessed image:', error);
@@ -47,7 +49,7 @@ export default function usePreprocessedImages() {
 
   const downloadPreprocessedImage = async (imageName: string) => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/download-preprocessed-image/${imageName}`, { responseType: 'blob' });
+      const response = await axios.get(`${apiBaseUrl}/download-preprocessed-image/${imageName}`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -61,7 +63,7 @@ export default function usePreprocessedImages() {
 
   const deleteAllPreprocessedImages = async () => {
     try {
-      await axios.delete(`${API_BASE_URL}/delete-all-preprocessed-images/`);
+      await axios.delete(`${apiBaseUrl}/delete-all-preprocessed-images/`);
       fetchPreprocessedImages(currentPreprocessedPage);
     } catch (error) {
       console.error('Error deleting all preprocessed images:', error);
@@ -70,7 +72,7 @@ export default function usePreprocessedImages() {
 
   const downloadAllPreprocessedImages = async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/download-all-preprocessed-images/`, { responseType: 'blob' });
+      const response = await axios.get(`${apiBaseUrl}/download-all-preprocessed-images/`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -86,6 +88,14 @@ export default function usePreprocessedImages() {
     fetchPreprocessedImages(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preprocessedSearchQuery]);
+
+  useEffect(() => {
+    const handleSettingsUpdated = () => {
+      fetchPreprocessedImages(currentPreprocessedPage || 1);
+    };
+    window.addEventListener('settingsUpdated', handleSettingsUpdated);
+    return () => window.removeEventListener('settingsUpdated', handleSettingsUpdated);
+  }, [fetchPreprocessedImages, currentPreprocessedPage]);
 
   return {
     preprocessedImages,

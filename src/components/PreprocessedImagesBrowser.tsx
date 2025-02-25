@@ -8,7 +8,7 @@ import { Download, Trash } from "lucide-react";
 import usePreprocessedImages from '../hooks/usePreprocessedImages';
 import { formatFileSize, formatDate } from '../utils/formatUtils';
 import { Dialog, DialogContent, DialogTrigger, DialogTitle } from '@/components/ui/dialog';
-import { API_BASE_URL } from '../constants';
+import useSettings from "../hooks/useSettings";
 
 export default function PreprocessedImagesBrowser() {
   const {
@@ -25,6 +25,8 @@ export default function PreprocessedImagesBrowser() {
     deleteAllPreprocessedImages,
     downloadAllPreprocessedImages,
   } = usePreprocessedImages();
+
+  const { apiBaseUrl } = useSettings();
 
   useEffect(() => {
     const handlePreprocessedUpdated = () => {
@@ -91,7 +93,7 @@ export default function PreprocessedImagesBrowser() {
                   <DialogTrigger asChild>
                     <img
                       alt={image.filename}
-                      src={`${API_BASE_URL}/static/preprocessed-images/thumbnails/${image.filename}`}
+                      src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename}`}
                       className="h-16 w-16 object-cover rounded cursor-pointer"
                     />
                   </DialogTrigger>
@@ -99,7 +101,7 @@ export default function PreprocessedImagesBrowser() {
                     <DialogTitle>Preprocessed Image Preview</DialogTitle>
                     <img
                       alt={image.filename}
-                      src={`${API_BASE_URL}/static/preprocessed-images/${image.filename}`}
+                      src={`${apiBaseUrl}/static/preprocessed-images/${image.filename}`}
                       className="w-full h-auto"
                     />
                   </DialogContent>

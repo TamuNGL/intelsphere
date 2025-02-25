@@ -1,20 +1,20 @@
+"use client"
+
 // hooks/useLocalStorage.tsx
 import { useState, useEffect } from "react";
 
 function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T) => void] {
-  const [storedValue, setStoredValue] = useState<T>(initialValue);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return; // Ensure window is available
+  const [storedValue, setStoredValue] = useState<T>(() => {
     try {
-      const item = window.localStorage.getItem(key);
-      if (item) {
-        setStoredValue(JSON.parse(item));
+      if (typeof window !== "undefined") {
+        const item = window.localStorage.getItem(key);
+        return item ? JSON.parse(item) : initialValue;
       }
     } catch (error) {
       console.warn(`Error reading localStorage key "${key}":`, error);
     }
-  }, [key]);
+    return initialValue;
+  });
 
   const setValue = (value: T) => {
     try {

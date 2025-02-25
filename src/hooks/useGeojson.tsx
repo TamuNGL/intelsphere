@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import axios from 'axios';
-import { API_BASE_URL, PAGE_SIZE } from '../constants';
+import useSettings from "./useSettings";
 
 export default function useGeojson() {
   const [geojsonUploadProgress, setGeojsonUploadProgress] = useState<number>(0);
@@ -12,10 +12,12 @@ export default function useGeojson() {
   const [selectedGeojsonFilename, setSelectedGeojsonFilename] = useState<string | null>(null);
   const [geojsonFilesList, setGeojsonFilesList] = useState<string[]>([]);
 
+  const { apiBaseUrl, pageSize } = useSettings();
+
   const fetchUploadedGeojsonFiles = async (page = 1) => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/uploaded-geojson/`, {
-        params: { page, page_size: PAGE_SIZE, search: geojsonSearchQuery },
+      const response = await axios.get(`${apiBaseUrl}/uploaded-geojson/`, {
+        params: { page, page_size: pageSize, search: geojsonSearchQuery },
       });
       const { files, total } = response.data;
       setGeojsonFiles(files);
@@ -32,7 +34,7 @@ export default function useGeojson() {
 
   const fetchGeojsonFilesList = async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/geojson-files/`);
+      const response = await axios.get(`${apiBaseUrl}/geojson-files/`);
       setGeojsonFilesList(response.data.files);
     } catch (error) {
       console.error('Error fetching GeoJSON files:', error);
@@ -43,7 +45,7 @@ export default function useGeojson() {
     try {
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', `${API_BASE_URL}/upload-geojson/`);
+        xhr.open('POST', `${apiBaseUrl}/upload-geojson/`);
         xhr.setRequestHeader('Accept', 'application/json');
 
         xhr.upload.addEventListener('progress', (event) => {
@@ -84,10 +86,10 @@ export default function useGeojson() {
 
   const deleteGeojsonFile = async (filename: string) => {
     try {
-      await axios.delete(`${API_BASE_URL}/delete-geojson/${filename}`);
+      await axios.delete(`${apiBaseUrl}/delete-geojson/${filename}`);
 
-      const response = await axios.get(`${API_BASE_URL}/uploaded-geojson/`, {
-        params: { page: currentGeojsonPage, page_size: PAGE_SIZE, search: geojsonSearchQuery },
+      const response = await axios.get(`${apiBaseUrl}/uploaded-geojson/`, {
+        params: { page: currentGeojsonPage, page_size: pageSize, search: geojsonSearchQuery },
       });
       const { files, total } = response.data;
       setGeojsonFiles(files);
@@ -107,7 +109,7 @@ export default function useGeojson() {
 
   const deleteAllGeojsonFiles = async () => {
     try {
-      await axios.delete(`${API_BASE_URL}/delete-all-geojson/`);
+      await axios.delete(`${apiBaseUrl}/delete-all-geojson/`);
       await fetchUploadedGeojsonFiles(currentGeojsonPage);
 
       // Clear the selected file
@@ -119,7 +121,7 @@ export default function useGeojson() {
 
   const downloadGeojsonFile = async (filename: string) => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/download-geojson/${filename}`, {
+      const response = await axios.get(`${apiBaseUrl}/download-geojson/${filename}`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -135,7 +137,7 @@ export default function useGeojson() {
 
   const downloadAllGeojsonFiles = async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/download-all-geojson/`, {
+      const response = await axios.get(`${apiBaseUrl}/download-all-geojson/`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));

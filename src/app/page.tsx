@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import axios from 'axios';
-import { API_BASE_URL, PAGE_SIZE } from "../constants";
+import useSettings from "@/hooks/useSettings";
 import { Configuration, TransformationConfig } from '@/hooks/types';
 import 'react-lazy-load-image-component/src/effects/blur.css';
 import useDebounce from "@/hooks/useDebounce"
@@ -106,10 +106,16 @@ function SatelliteImagePreprocessorInner() {
     setActiveTabState(newTab);
   };
 
-  const [batchSize, setBatchSize] = useLocalStorage<number>("batchSize", 32);
   const [status, setStatus] = useState<string>("")
   const debouncedGeojsonSearchQuery = useDebounce(geojson.geojsonSearchQuery, 500);
 
+  const { apiBaseUrl, pageSize, batchSize, setApiBaseUrl, setPageSize, setBatchSize } = useSettings();
+
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -141,8 +147,8 @@ function SatelliteImagePreprocessorInner() {
   const fetchUploadedImages = async (page = 1) => {
     setIsLoading(true);
     try {
-      const response = await axios.get(`${API_BASE_URL}/uploaded-images/`, {
-        params: { page, page_size: PAGE_SIZE, search: searchQuery },
+      const response = await axios.get(`${apiBaseUrl}/uploaded-images/`, {
+        params: { page, page_size: pageSize, search: searchQuery },
       });
       const { images, total } = response.data;
       setUploadedImages(images);
@@ -244,7 +250,7 @@ function SatelliteImagePreprocessorInner() {
         geojson_filename: geojson.selectedGeojsonFilename || "",
       };
 
-      const response = await axios.post(`${API_BASE_URL}/configure/`, config, {
+      const response = await axios.post(`${apiBaseUrl}/configure/`, config, {
         headers: { "Content-Type": "application/json" },
       });
       console.log(response.data);
@@ -256,7 +262,7 @@ function SatelliteImagePreprocessorInner() {
 
   const runPreprocessing = async () => {
     try {
-      const response = await axios.post(`${API_BASE_URL}/run-preprocessing/`);
+      const response = await axios.post(`${apiBaseUrl}/run-preprocessing/`);
       console.log(response.data);
       setStatus(response.data.status);
       setProgress(0); // Reset progress
@@ -282,7 +288,7 @@ function SatelliteImagePreprocessorInner() {
   // Function to fetch the current status and progress
   const fetchStatus = async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/status/`);
+      const response = await axios.get(`${apiBaseUrl}/status/`);
       const data = response.data;
       const progressStr: string = data.progress; // e.g., "50%"
       const statusStr: string = data.status; // e.g., "Running", "Completed"
@@ -335,13 +341,30 @@ function SatelliteImagePreprocessorInner() {
     fetchUploadedImages(1)
   }, [debouncedSearchQuery])
 
+  // Define an onApply handler to refresh settings if needed
+  const handleApplySettings = () => {
+    // Optionally trigger a refresh or notify components
+    fetchUploadedImages(1);
+    window.dispatchEvent(new Event('settingsUpdated'));
+  };
+
+  if (!mounted) return null;
+
   return (
     <div className="grid h-screen w-full pl-[56px] bg-background text-foreground relative overflow-hidden">
       <NavigationSidebar isDarkMode={isDarkMode} toggleTheme={toggleTheme} setActiveTab={setActiveTab} activeTab={activeTabState} />
       <div className="flex flex-col h-full overflow-hidden">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-background/80 backdrop-blur-sm px-6">
           <h1 className="text-lg font-semibold text-foreground">Satellite Image Preprocessor</h1>
-          <SettingsDrawer batchSize={batchSize} setBatchSize={setBatchSize} />
+          <SettingsDrawer 
+            batchSize={batchSize} 
+            setBatchSize={setBatchSize} 
+            apiBaseUrl={apiBaseUrl} 
+            setApiBaseUrl={setApiBaseUrl} 
+            pageSize={pageSize} 
+            setPageSize={setPageSize} 
+            onApply={handleApplySettings} 
+          />
         </header>
         <main className="flex flex-1 overflow-hidden">
           {activeTabState === "augmentation" && (
