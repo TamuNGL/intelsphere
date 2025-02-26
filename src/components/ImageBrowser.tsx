@@ -325,7 +325,7 @@ export default function ImageBrowser() {
             <div className="flex justify-between items-center mt-4">
                 <Pagination
                     currentPage={currentPage}
-                    totalPages={Math.ceil(totalImages / 20)}
+                    totalPages={Math.ceil(totalImages / pageSize)}
                     onPageChange={(page) => fetchUploadedImages(page)}
                 />
             </div>

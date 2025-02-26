@@ -26,7 +26,7 @@ export default function PreprocessedImagesBrowser() {
     downloadAllPreprocessedImages,
   } = usePreprocessedImages();
 
-  const { apiBaseUrl } = useSettings();
+  const { apiBaseUrl, pageSize } = useSettings();
 
   useEffect(() => {
     const handlePreprocessedUpdated = () => {
@@ -145,7 +145,7 @@ export default function PreprocessedImagesBrowser() {
       <div className="flex justify-between items-center mt-4">
         <Pagination
           currentPage={currentPreprocessedPage}
-          totalPages={Math.ceil(totalPreprocessedImages / 20)}
+          totalPages={Math.ceil(totalPreprocessedImages / pageSize)}
           onPageChange={(page) => fetchPreprocessedImages(page)}
         />
       </div>
