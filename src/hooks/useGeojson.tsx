@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import useSettings from "./useSettings";
 
@@ -13,11 +13,21 @@ export default function useGeojson() {
   const [geojsonFilesList, setGeojsonFilesList] = useState<string[]>([]);
 
   const { apiBaseUrl, pageSize } = useSettings();
+  // Add refs to keep track of current values for event handlers
+  const apiUrlRef = useRef(apiBaseUrl);
+  const pageSizeRef = useRef(pageSize);
+
+  // Update refs when values change
+  useEffect(() => {
+    apiUrlRef.current = apiBaseUrl;
+    pageSizeRef.current = pageSize;
+  }, [apiBaseUrl, pageSize]);
 
   const fetchUploadedGeojsonFiles = async (page = 1) => {
     try {
-      const response = await axios.get(`${apiBaseUrl}/uploaded-geojson/`, {
-        params: { page, page_size: pageSize, search: geojsonSearchQuery },
+      // Always use the most current values from refs
+      const response = await axios.get(`${apiUrlRef.current}/uploaded-geojson/`, {
+        params: { page, page_size: pageSizeRef.current, search: geojsonSearchQuery },
       });
       const { files, total } = response.data;
       setGeojsonFiles(files);
@@ -32,9 +42,14 @@ export default function useGeojson() {
     }
   };
 
+  // Add an effect to re-fetch when settings change
+  useEffect(() => {
+    fetchUploadedGeojsonFiles(currentGeojsonPage || 1);
+  }, [apiBaseUrl, pageSize]);
+
   const fetchGeojsonFilesList = async () => {
     try {
-      const response = await axios.get(`${apiBaseUrl}/geojson-files/`);
+      const response = await axios.get(`${apiUrlRef.current}/geojson-files/`);
       setGeojsonFilesList(response.data.files);
     } catch (error) {
       console.error('Error fetching GeoJSON files:', error);
@@ -45,7 +60,7 @@ export default function useGeojson() {
     try {
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', `${apiBaseUrl}/upload-geojson/`);
+        xhr.open('POST', `${apiUrlRef.current}/upload-geojson/`);
         xhr.setRequestHeader('Accept', 'application/json');
 
         xhr.upload.addEventListener('progress', (event) => {
@@ -86,10 +101,10 @@ export default function useGeojson() {
 
   const deleteGeojsonFile = async (filename: string) => {
     try {
-      await axios.delete(`${apiBaseUrl}/delete-geojson/${filename}`);
+      await axios.delete(`${apiUrlRef.current}/delete-geojson/${filename}`);
 
-      const response = await axios.get(`${apiBaseUrl}/uploaded-geojson/`, {
-        params: { page: currentGeojsonPage, page_size: pageSize, search: geojsonSearchQuery },
+      const response = await axios.get(`${apiUrlRef.current}/uploaded-geojson/`, {
+        params: { page: currentGeojsonPage, page_size: pageSizeRef.current, search: geojsonSearchQuery },
       });
       const { files, total } = response.data;
       setGeojsonFiles(files);
@@ -109,7 +124,7 @@ export default function useGeojson() {
 
   const deleteAllGeojsonFiles = async () => {
     try {
-      await axios.delete(`${apiBaseUrl}/delete-all-geojson/`);
+      await axios.delete(`${apiUrlRef.current}/delete-all-geojson/`);
       await fetchUploadedGeojsonFiles(currentGeojsonPage);
 
       // Clear the selected file
@@ -121,7 +136,7 @@ export default function useGeojson() {
 
   const downloadGeojsonFile = async (filename: string) => {
     try {
-      const response = await axios.get(`${apiBaseUrl}/download-geojson/${filename}`, {
+      const response = await axios.get(`${apiUrlRef.current}/download-geojson/${filename}`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -137,7 +152,7 @@ export default function useGeojson() {
 
   const downloadAllGeojsonFiles = async () => {
     try {
-      const response = await axios.get(`${apiBaseUrl}/download-all-geojson/`, {
+      const response = await axios.get(`${apiUrlRef.current}/download-all-geojson/`, {
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -170,5 +185,6 @@ export default function useGeojson() {
     downloadAllGeojsonFiles,
     geojsonFilesList,
     fetchGeojsonFilesList,
+    pageSize, // Make sure to expose pageSize in the return object for the component
   };
 }

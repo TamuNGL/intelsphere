@@ -137,6 +137,27 @@ export default function ImageBrowser() {
         fetchUploadedImages(1);
     }, [searchQuery]);
 
+    // Add this new effect to listen for settings changes
+    useEffect(() => {
+        const handleSettingsUpdated = () => {
+            fetchUploadedImages(currentPage || 1);
+        };
+        
+        // Listen for both events
+        window.addEventListener('settingsUpdated', handleSettingsUpdated);
+        window.addEventListener('settingsChanged', handleSettingsUpdated);
+        
+        return () => {
+            window.removeEventListener('settingsUpdated', handleSettingsUpdated);
+            window.removeEventListener('settingsChanged', handleSettingsUpdated);
+        };
+    }, [fetchUploadedImages, currentPage]);
+    
+    // Re-fetch when settings change
+    useEffect(() => {
+        fetchUploadedImages(currentPage || 1);
+    }, [apiBaseUrl, pageSize]);
+
     const downloadImage = async (imageName: string) => {
         try {
             const response = await axios.get(`${apiBaseUrl}/download-image/${imageName}`, {

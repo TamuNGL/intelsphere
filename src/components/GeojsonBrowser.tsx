@@ -45,6 +45,22 @@ export default function GeojsonBrowser({ geojson }: { geojson: ReturnType<typeof
         return () => window.removeEventListener('geojsonUpdated', handleGeojsonUpdated);
     }, [fetchUploadedGeojsonFiles, currentGeojsonPage]);
 
+    // Add this new effect to listen for settings changes
+    useEffect(() => {
+        const handleSettingsUpdated = () => {
+            fetchUploadedGeojsonFiles(currentGeojsonPage || 1);
+        };
+        
+        // Listen for both events
+        window.addEventListener('settingsUpdated', handleSettingsUpdated);
+        window.addEventListener('settingsChanged', handleSettingsUpdated);
+        
+        return () => {
+            window.removeEventListener('settingsUpdated', handleSettingsUpdated);
+            window.removeEventListener('settingsChanged', handleSettingsUpdated);
+        };
+    }, [fetchUploadedGeojsonFiles, currentGeojsonPage]);
+
     useEffect(() => {
         fetchUploadedGeojsonFiles(1);
     }, [geojsonSearchQuery]);
@@ -163,7 +179,7 @@ export default function GeojsonBrowser({ geojson }: { geojson: ReturnType<typeof
             <div className="flex justify-between items-center mt-4">
                 <Pagination
                     currentPage={currentGeojsonPage}
-                    totalPages={Math.ceil(totalGeojsonFiles / 20)}
+                    totalPages={Math.ceil(totalGeojsonFiles / geojson.pageSize)}
                     onPageChange={(page) => fetchUploadedGeojsonFiles(page)}
                 />
             </div>
