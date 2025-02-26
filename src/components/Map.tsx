@@ -1,46 +1,87 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { Feature, Geometry } from 'geojson';
-import { API_BASE_URL } from '../constants';
+import useSettings from '../hooks/useSettings';
 
 const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | null }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const [features, setFeatures] = useState<Feature<Geometry>[]>([]);
+  const { apiBaseUrl } = useSettings();
+  const [error, setError] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   // Fetch only the selected GeoJSON file when it changes
   useEffect(() => {
-    if (selectedGeojsonFilename) {
-      fetch(`${API_BASE_URL}/static/geojson/${selectedGeojsonFilename}`)
-        .then(res => res.json())
+    // First, abort any in-progress fetch
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    
+    // Reset error state
+    setError(null);
+    
+    if (selectedGeojsonFilename && apiBaseUrl) {
+      // Create a new AbortController for this fetch
+      abortControllerRef.current = new AbortController();
+      const signal = abortControllerRef.current.signal;
+      
+      fetch(`${apiBaseUrl}/static/geojson/${selectedGeojsonFilename}`, { signal })
+        .then(res => {
+          if (!res.ok) {
+            throw new Error(`Server responded with ${res.status}: ${res.statusText}`);
+          }
+          return res.json();
+        })
         .then((data) => {
           if (data && data.features) {
             setFeatures(data.features);
           } else {
             setFeatures([]);
+            setError("No valid features found in the GeoJSON");
           }
         })
         .catch(err => {
-          console.error(`Error loading ${selectedGeojsonFilename}:`, err);
-          setFeatures([]);
+          // Don't set error state for aborted requests
+          if (err.name !== 'AbortError') {
+            console.error(`Error loading ${selectedGeojsonFilename}:`, err);
+            setError(`Failed to load GeoJSON: ${err.message}`);
+            setFeatures([]);
+          }
         });
     } else {
       setFeatures([]);
     }
-  }, [selectedGeojsonFilename]);
+    
+    // Cleanup function to abort fetch if component unmounts or selectedGeojsonFilename changes
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+    };
+  }, [selectedGeojsonFilename, apiBaseUrl]);
 
   useEffect(() => {
-    if (mapContainerRef.current && features.length) {
-      const map = new maplibregl.Map({
+    // Don't try to create map if there are no features or there's an error
+    if (!mapContainerRef.current || !features.length || error) return;
+    
+    let map: maplibregl.Map;
+    
+    try {
+      map = new maplibregl.Map({
         container: mapContainerRef.current,
-        style: 'https://tiles.stadiamaps.com/styles/alidade_smooth_dark.json', // Dark map style
-        center: [0, 0], // Initial map center [longitude, latitude]
-        zoom: 2, // Initial map zoom level
+        style: 'https://tiles.stadiamaps.com/styles/alidade_smooth_dark.json',
+        center: [0, 0],
+        zoom: 2,
       });
 
       // Add navigation controls to the map
       map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
       map.on('load', () => {
+        // Make sure the map hasn't been removed before adding sources/layers
+        if (!map) return;
+        
         map.addSource('featuresSource', {
           type: 'geojson',
           data: {
@@ -141,11 +182,29 @@ const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | nu
       });
 
       // Clean up on unmount
-      return () => map.remove();
+      return () => {
+        map.remove();
+      };
+    } catch (err) {
+      console.error("Error initializing map:", err);
+      setError("Failed to initialize map");
+      return undefined;
     }
-  }, [features]);
+  }, [features, error]);
 
-  return <div ref={mapContainerRef} className="w-full h-full" />;
+  // Render the map or error message
+  return (
+    <div className="w-full h-full relative">
+      {error && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-100 bg-opacity-75 z-10">
+          <div className="bg-white p-4 rounded shadow-lg text-red-500">
+            {error}
+          </div>
+        </div>
+      )}
+      <div ref={mapContainerRef} className="w-full h-full" />
+    </div>
+  );
 };
 
 export default Map;
