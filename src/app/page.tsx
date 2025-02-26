@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import axios from 'axios';
+import { toast } from "sonner"; // Add this import
 import useSettings from "@/hooks/useSettings";
 import { Configuration, TransformationConfig } from '@/hooks/types';
 import 'react-lazy-load-image-component/src/effects/blur.css';
@@ -346,6 +347,11 @@ function SatelliteImagePreprocessorInner() {
     // Optionally trigger a refresh or notify components
     fetchUploadedImages(1);
     window.dispatchEvent(new Event('settingsUpdated'));
+    
+    // Show a notification when settings are applied
+    toast.success("Settings applied successfully", {
+      description: "Your new settings have been saved",
+    });
   };
 
   if (!mounted) return null;

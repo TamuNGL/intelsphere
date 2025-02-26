@@ -1,6 +1,5 @@
-"use client"
-import React from 'react';
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import React, { useState } from 'react';
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Settings } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -17,8 +16,15 @@ interface SettingsDrawerProps {
 }
 
 const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize, apiBaseUrl, setApiBaseUrl, pageSize, setPageSize, onApply }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  
+  const handleApply = () => {
+    onApply();
+    setIsOpen(false);
+  };
+  
   return (
-    <Drawer>
+    <Drawer open={isOpen} onOpenChange={setIsOpen}>
       <DrawerTrigger asChild>
         <Button variant="outline" size="sm" className="ml-auto gap-1.5">
           <Settings className="h-4 w-4" />
@@ -65,9 +71,11 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize
               className="text-foreground"
             />
           </div>
-          <Button onClick={onApply} variant="outline" className="w-full">
-            Apply
-          </Button>
+          <DrawerClose asChild>
+            <Button onClick={handleApply} variant="outline" className="w-full">
+              Apply
+            </Button>
+          </DrawerClose>
         </div>
       </DrawerContent>
     </Drawer>
