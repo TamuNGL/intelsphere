@@ -1,9 +1,8 @@
 import "./globals.css";
 import { SidebarProvider } from "@/components/ui/sidebar"
-import {
-  TooltipProvider
-} from "@/components/ui/tooltip"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/sonner"
+import { SettingsProvider } from "@/contexts/SettingsContext"
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
@@ -17,7 +16,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <TooltipProvider>
           <SidebarProvider>
-            {children}
+            <SettingsProvider>
+              {children}
+            </SettingsProvider>
           </SidebarProvider>
         </TooltipProvider>
         <Toaster />

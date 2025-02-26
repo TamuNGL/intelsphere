@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import axios from 'axios';
-import { toast } from "sonner"; // Add this import
 import useSettings from "@/hooks/useSettings";
 import { Configuration, TransformationConfig } from '@/hooks/types';
 import 'react-lazy-load-image-component/src/effects/blur.css';
@@ -110,7 +109,7 @@ function SatelliteImagePreprocessorInner() {
   const [status, setStatus] = useState<string>("")
   const debouncedGeojsonSearchQuery = useDebounce(geojson.geojsonSearchQuery, 500);
 
-  const { apiBaseUrl, pageSize, batchSize, setApiBaseUrl, setPageSize, setBatchSize } = useSettings();
+  const { apiBaseUrl, pageSize, batchSize, setApiBaseUrl, setPageSize, setBatchSize, applySettings } = useSettings();
 
   const [mounted, setMounted] = useState(false);
 
@@ -344,15 +343,42 @@ function SatelliteImagePreprocessorInner() {
 
   // Define an onApply handler to refresh settings if needed
   const handleApplySettings = () => {
-    // Optionally trigger a refresh or notify components
-    fetchUploadedImages(1);
-    window.dispatchEvent(new Event('settingsUpdated'));
+    // Apply settings triggers event emission in the context
+    applySettings();
     
-    // Show a notification when settings are applied
-    toast.success("Settings applied successfully", {
-      description: "Your new settings have been saved",
-    });
+    // Explicit refetches with new settings
+    fetchUploadedImages(1);
+    geojson.fetchUploadedGeojsonFiles(1);
+    fetchPreprocessedImages(1);
   };
+
+  // Listen for settings update events
+  useEffect(() => {
+    const handleSettingsUpdated = (e: CustomEvent) => {
+      if (e.detail) {
+        // Get updated settings from event detail
+        const { apiBaseUrl: newApi } = e.detail;
+        
+        // Re-fetch data with new settings
+        fetchUploadedImages(1);
+        geojson.fetchUploadedGeojsonFiles(1);
+        fetchPreprocessedImages(1);
+      }
+    };
+
+    window.addEventListener('settingsUpdated', handleSettingsUpdated as EventListener);
+    
+    return () => {
+      window.removeEventListener('settingsUpdated', handleSettingsUpdated as EventListener);
+    };
+  }, [fetchUploadedImages, geojson, fetchPreprocessedImages]);
+
+  // Re-fetch when API URL changes
+  useEffect(() => {
+    fetchUploadedImages(1);
+    geojson.fetchUploadedGeojsonFiles(1);
+    fetchPreprocessedImages(1);
+  }, [apiBaseUrl]); // Dependency on apiBaseUrl ensures re-fetch when URL changes
 
   if (!mounted) return null;
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import useSettings from "./useSettings";
 
@@ -19,12 +19,21 @@ export default function usePreprocessedImages() {
   }
 
   const { apiBaseUrl, pageSize } = useSettings();
+  const apiUrlRef = useRef(apiBaseUrl);
+  const pageSizeRef = useRef(pageSize);
 
-  const fetchPreprocessedImages = async (page = 1) => {
+  // Update refs when values change
+  useEffect(() => {
+    apiUrlRef.current = apiBaseUrl;
+    pageSizeRef.current = pageSize;
+  }, [apiBaseUrl, pageSize]);
+
+  const fetchPreprocessedImages = useCallback(async (page = 1) => {
     setIsPreprocessedLoading(true);
     try {
-      const response = await axios.get(`${apiBaseUrl}/preprocessed-images/`, {
-        params: { page, page_size: pageSize, search: preprocessedSearchQuery },
+      // Always use the most current API URL from the ref
+      const response = await axios.get(`${apiUrlRef.current}/preprocessed-images/`, {
+        params: { page, page_size: pageSizeRef.current, search: preprocessedSearchQuery },
       });
       const { images, total } = response.data;
       setPreprocessedImages(images);
@@ -36,11 +45,11 @@ export default function usePreprocessedImages() {
     } finally {
       setIsPreprocessedLoading(false);
     }
-  };
+  }, [preprocessedSearchQuery]); // Remove apiBaseUrl and pageSize from dependencies
 
   const deletePreprocessedImage = async (imageName: string) => {
     try {
-      await axios.delete(`${apiBaseUrl}/delete-image/${imageName}`);
+      await axios.delete(`${apiUrlRef.current}/delete-image/${imageName}`);
       fetchPreprocessedImages(currentPreprocessedPage);
     } catch (error) {
       console.error('Error deleting preprocessed image:', error);
@@ -49,7 +58,7 @@ export default function usePreprocessedImages() {
 
   const downloadPreprocessedImage = async (imageName: string) => {
     try {
-      const response = await axios.get(`${apiBaseUrl}/download-preprocessed-image/${imageName}`, { responseType: 'blob' });
+      const response = await axios.get(`${apiUrlRef.current}/download-preprocessed-image/${imageName}`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -63,7 +72,7 @@ export default function usePreprocessedImages() {
 
   const deleteAllPreprocessedImages = async () => {
     try {
-      await axios.delete(`${apiBaseUrl}/delete-all-preprocessed-images/`);
+      await axios.delete(`${apiUrlRef.current}/delete-all-preprocessed-images/`);
       fetchPreprocessedImages(currentPreprocessedPage);
     } catch (error) {
       console.error('Error deleting all preprocessed images:', error);
@@ -72,7 +81,7 @@ export default function usePreprocessedImages() {
 
   const downloadAllPreprocessedImages = async () => {
     try {
-      const response = await axios.get(`${apiBaseUrl}/download-all-preprocessed-images/`, { responseType: 'blob' });
+      const response = await axios.get(`${apiUrlRef.current}/download-all-preprocessed-images/`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -93,9 +102,21 @@ export default function usePreprocessedImages() {
     const handleSettingsUpdated = () => {
       fetchPreprocessedImages(currentPreprocessedPage || 1);
     };
+    
+    // Listen for both events
     window.addEventListener('settingsUpdated', handleSettingsUpdated);
-    return () => window.removeEventListener('settingsUpdated', handleSettingsUpdated);
+    window.addEventListener('settingsChanged', handleSettingsUpdated);
+    
+    return () => {
+      window.removeEventListener('settingsUpdated', handleSettingsUpdated);
+      window.removeEventListener('settingsChanged', handleSettingsUpdated);
+    };
   }, [fetchPreprocessedImages, currentPreprocessedPage]);
+
+  // Re-fetch when settings change
+  useEffect(() => {
+    fetchPreprocessedImages(currentPreprocessedPage || 1);
+  }, [apiBaseUrl, pageSize]); // Re-fetch when these change
 
   return {
     preprocessedImages,

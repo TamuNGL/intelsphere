@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import React, { useState, useEffect } from 'react';
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger, DrawerClose } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Settings } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toast } from 'sonner';
 
 interface SettingsDrawerProps {
   batchSize: number;
@@ -16,13 +17,38 @@ interface SettingsDrawerProps {
 }
 
 const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize, apiBaseUrl, setApiBaseUrl, pageSize, setPageSize, onApply }) => {
+  // Create local state to track form values
+  const [localBatchSize, setLocalBatchSize] = useState(batchSize);
+  const [localApiBaseUrl, setLocalApiBaseUrl] = useState(apiBaseUrl);
+  const [localPageSize, setLocalPageSize] = useState(pageSize);
   const [isOpen, setIsOpen] = useState(false);
-  
+
+  // Update local state when props change or drawer opens
+  useEffect(() => {
+    if (isOpen) {
+      setLocalBatchSize(batchSize);
+      setLocalApiBaseUrl(apiBaseUrl);
+      setLocalPageSize(pageSize);
+    }
+  }, [batchSize, apiBaseUrl, pageSize, isOpen]);
+
+  // Handle the apply action
   const handleApply = () => {
+    // Update the actual settings
+    setBatchSize(localBatchSize);
+    setApiBaseUrl(localApiBaseUrl);
+    setPageSize(localPageSize);
+    
+    // Call the onApply callback
     onApply();
+    
+    // Show confirmation toast
+    toast.success('Settings applied successfully');
+    
+    // Close the drawer
     setIsOpen(false);
   };
-  
+
   return (
     <Drawer open={isOpen} onOpenChange={setIsOpen}>
       <DrawerTrigger asChild>
@@ -44,8 +70,8 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize
             <Input
               id="batch-size"
               type="number"
-              value={batchSize}
-              onChange={(e) => setBatchSize(Number(e.target.value))}
+              value={localBatchSize}
+              onChange={(e) => setLocalBatchSize(Number(e.target.value))}
               min={1}
               className="text-foreground"
             />
@@ -55,8 +81,8 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize
             <Input
               id="api-base-url"
               type="text"
-              value={apiBaseUrl}
-              onChange={(e) => setApiBaseUrl(e.target.value)}
+              value={localApiBaseUrl}
+              onChange={(e) => setLocalApiBaseUrl(e.target.value)}
               className="text-foreground"
             />
           </div>
@@ -65,17 +91,22 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ batchSize, setBatchSize
             <Input
               id="page-size"
               type="number"
-              value={pageSize}
-              onChange={(e) => setPageSize(Number(e.target.value))}
+              value={localPageSize}
+              onChange={(e) => setLocalPageSize(Number(e.target.value))}
               min={1}
               className="text-foreground"
             />
           </div>
-          <DrawerClose asChild>
-            <Button onClick={handleApply} variant="outline" className="w-full">
+          <div className="flex gap-2">
+            <Button onClick={handleApply} variant="default" className="flex-1">
               Apply
             </Button>
-          </DrawerClose>
+            <DrawerClose asChild>
+              <Button variant="outline" className="flex-1">
+                Cancel
+              </Button>
+            </DrawerClose>
+          </div>
         </div>
       </DrawerContent>
     </Drawer>
