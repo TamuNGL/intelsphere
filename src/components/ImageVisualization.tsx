@@ -203,7 +203,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   }
 
   return (
-    <div className="w-full p-6">
+    <div className="w-full">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
