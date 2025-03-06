@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { motion } from 'framer-motion';
-import { ZoomIn, ZoomOut, RefreshCw, Eye, EyeOff, Settings } from 'lucide-react';
+import { ZoomIn, ZoomOut, RefreshCw, Eye, EyeOff, Settings, Image as ImageIcon } from 'lucide-react';
 import useSettings from '@/hooks/useSettings';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
@@ -27,6 +27,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogTitle, 
+  DialogTrigger,
+  DialogDescription,
+  DialogHeader,
+  DialogFooter
+} from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface ImageVisualizationProps {
   selectedGeojsonFilename: string | null;
@@ -51,6 +61,14 @@ interface ClassColor {
   [className: string]: string;
 }
 
+interface UploadedImage {
+  filename: string;
+  image_url: string;
+  thumbnail_url: string;
+  file_size: number;
+  file_modified_time: number;
+}
+
 export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilename }: ImageVisualizationProps) {
   const { apiBaseUrl } = useSettings();
   const [boundingBoxes, setBoundingBoxes] = useState<BoundingBox[]>([]);
@@ -66,6 +84,10 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   const [highlightedBox, setHighlightedBox] = useState<string | null>(null);
   const [classCounts, setClassCounts] = useState<ClassCount>({});
   const [colorScheme, setColorScheme] = useState<string>("default");
+  const [availableImages, setAvailableImages] = useState<UploadedImage[]>([]);
+  const [localSelectedImage, setLocalSelectedImage] = useState<string | null>(selectedImageFilename);
+  const [isImageSelectorOpen, setIsImageSelectorOpen] = useState<boolean>(false);
+  const [isLoadingImages, setIsLoadingImages] = useState<boolean>(false);
   
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -78,6 +100,30 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     grayscale: ["#111111", "#333333", "#555555", "#777777", "#999999", "#bbbbbb"],
     accessibility: ["#0072B2", "#E69F00", "#56B4E9", "#009E73", "#F0E442", "#D55E00"],
   };
+
+  // Load available images for selector
+  useEffect(() => {
+    const fetchAvailableImages = async () => {
+      setIsLoadingImages(true);
+      try {
+        const response = await axios.get(`${apiBaseUrl}/uploaded-images/`, {
+          params: { page: 1, page_size: 100 }  // Get a large batch of images
+        });
+        setAvailableImages(response.data.images);
+      } catch (error) {
+        console.error('Error fetching available images:', error);
+      } finally {
+        setIsLoadingImages(false);
+      }
+    };
+
+    fetchAvailableImages();
+  }, [apiBaseUrl]);
+
+  // Use either the prop-provided image or locally selected image
+  useEffect(() => {
+    setLocalSelectedImage(selectedImageFilename);
+  }, [selectedImageFilename]);
 
   const generateClassColors = (classes: string[], scheme: string) => {
     const colors = colorSchemes[scheme as keyof typeof colorSchemes] || colorSchemes.default;
@@ -93,7 +139,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   // Fetch the image and bounding boxes when the selected files change
   useEffect(() => {
     const fetchData = async () => {
-      if (!selectedGeojsonFilename || !selectedImageFilename) {
+      if (!selectedGeojsonFilename || !localSelectedImage) {
         setLoading(false);
         return;
       }
@@ -103,7 +149,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
       
       try {
         // Using the correct endpoint to fetch image data and bounding boxes
-        const response = await axios.get(`${apiBaseUrl}/get-image-data/${selectedImageFilename}/`, {
+        const response = await axios.get(`${apiBaseUrl}/get-image-data/${localSelectedImage}/`, {
           params: { geojson_filename: selectedGeojsonFilename }
         });
         
@@ -134,7 +180,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     };
     
     fetchData();
-  }, [selectedGeojsonFilename, selectedImageFilename, apiBaseUrl, colorScheme]);
+  }, [selectedGeojsonFilename, localSelectedImage, apiBaseUrl, colorScheme]);
 
   // Update colors when color scheme changes
   useEffect(() => {
@@ -153,6 +199,11 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
 
   const handleReset = () => {
     setScale(1);
+  };
+
+  const handleImageSelection = (filename: string) => {
+    setLocalSelectedImage(filename);
+    setIsImageSelectorOpen(false);
   };
 
   // Filter bounding boxes based on selected class
@@ -189,7 +240,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     );
   }
 
-  if (!selectedGeojsonFilename || !selectedImageFilename) {
+  if (!selectedGeojsonFilename || !localSelectedImage) {
     return (
       <div className="w-full p-6">
         <Card>
@@ -197,6 +248,59 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
             <CardTitle>Image Visualization</CardTitle>
             <CardDescription>Please select both an image and a GeoJSON file to visualize.</CardDescription>
           </CardHeader>
+          <CardContent>
+            <div className="flex justify-center mt-4">
+              <Dialog open={isImageSelectorOpen} onOpenChange={setIsImageSelectorOpen}>
+                <DialogTrigger asChild>
+                  <Button>
+                    <ImageIcon className="mr-2 h-4 w-4" />
+                    Select an Image
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-[600px] max-h-[80vh]">
+                  <DialogHeader>
+                    <DialogTitle>Select an Image</DialogTitle>
+                    <DialogDescription>
+                      Choose an image to visualize with the selected GeoJSON file.
+                    </DialogDescription>
+                  </DialogHeader>
+                  
+                  {isLoadingImages ? (
+                    <div className="flex justify-center py-8">
+                      <Skeleton className="h-32 w-32 rounded" />
+                    </div>
+                  ) : (
+                    <ScrollArea className="h-[60vh]">
+                      <div className="grid grid-cols-3 gap-4 p-4">
+                        {availableImages.map((image) => (
+                          <div
+                            key={image.filename}
+                            className={`relative cursor-pointer border rounded-md overflow-hidden ${
+                              localSelectedImage === image.filename ? "ring-2 ring-primary" : ""
+                            }`}
+                            onClick={() => handleImageSelection(image.filename)}
+                          >
+                            <img
+                              src={image.thumbnail_url}
+                              alt={image.filename}
+                              className="w-full h-24 object-cover"
+                            />
+                            <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
+                              {image.filename}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  )}
+                  
+                  <DialogFooter>
+                    <Button onClick={() => setIsImageSelectorOpen(false)}>Cancel</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </div>
+          </CardContent>
         </Card>
       </div>
     );
@@ -257,6 +361,55 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                 </Tooltip>
               </TooltipProvider>
               
+              <Dialog open={isImageSelectorOpen} onOpenChange={setIsImageSelectorOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="icon">
+                    <ImageIcon className="h-4 w-4" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-[600px] max-h-[80vh]">
+                  <DialogHeader>
+                    <DialogTitle>Select an Image</DialogTitle>
+                    <DialogDescription>
+                      Choose an image to visualize with the selected GeoJSON file.
+                    </DialogDescription>
+                  </DialogHeader>
+                  
+                  {isLoadingImages ? (
+                    <div className="flex justify-center py-8">
+                      <Skeleton className="h-32 w-32 rounded" />
+                    </div>
+                  ) : (
+                    <ScrollArea className="h-[60vh]">
+                      <div className="grid grid-cols-3 gap-4 p-4">
+                        {availableImages.map((image) => (
+                          <div
+                            key={image.filename}
+                            className={`relative cursor-pointer border rounded-md overflow-hidden ${
+                              localSelectedImage === image.filename ? "ring-2 ring-primary" : ""
+                            }`}
+                            onClick={() => handleImageSelection(image.filename)}
+                          >
+                            <img
+                              src={image.thumbnail_url}
+                              alt={image.filename}
+                              className="w-full h-24 object-cover"
+                            />
+                            <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
+                              {image.filename}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  )}
+                  
+                  <DialogFooter>
+                    <Button onClick={() => setIsImageSelectorOpen(false)}>Cancel</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+              
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" size="icon">
@@ -315,7 +468,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
             </div>
           </CardTitle>
           <CardDescription>
-            {selectedImageFilename} with {boundingBoxes.length} bounding boxes from {selectedGeojsonFilename}
+            {localSelectedImage} with {boundingBoxes.length} bounding boxes from {selectedGeojsonFilename}
           </CardDescription>
         </CardHeader>
         <CardContent>
