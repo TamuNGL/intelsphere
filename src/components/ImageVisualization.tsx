@@ -1,0 +1,453 @@
+"use client";
+
+import React, { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
+import { motion } from 'framer-motion';
+import { ZoomIn, ZoomOut, RefreshCw, Eye, EyeOff, Settings } from 'lucide-react';
+import useSettings from '@/hooks/useSettings';
+import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+
+interface ImageVisualizationProps {
+  selectedGeojsonFilename: string | null;
+  selectedImageFilename: string | null;
+}
+
+interface BoundingBox {
+  xmin: number;
+  ymin: number;
+  xmax: number;
+  ymax: number;
+  class_name: string;
+  confidence?: number;
+  id?: string;
+}
+
+interface ClassCount {
+  [className: string]: number;
+}
+
+interface ClassColor {
+  [className: string]: string;
+}
+
+export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilename }: ImageVisualizationProps) {
+  const { apiBaseUrl } = useSettings();
+  const [boundingBoxes, setBoundingBoxes] = useState<BoundingBox[]>([]);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [scale, setScale] = useState<number>(1);
+  const [showBoxes, setShowBoxes] = useState<boolean>(true);
+  const [boxOpacity, setBoxOpacity] = useState<number>(0.5);
+  const [boxThickness, setBoxThickness] = useState<number>(2);
+  const [selectedClass, setSelectedClass] = useState<string>("all");
+  const [classColors, setClassColors] = useState<ClassColor>({});
+  const [highlightedBox, setHighlightedBox] = useState<string | null>(null);
+  const [classCounts, setClassCounts] = useState<ClassCount>({});
+  const [colorScheme, setColorScheme] = useState<string>("default");
+  
+  const containerRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+
+  // Color schemes
+  const colorSchemes = {
+    default: ["#f43f5e", "#8b5cf6", "#06b6d4", "#22c55e", "#eab308", "#f97316"],
+    pastel: ["#fecaca", "#d8b4fe", "#bae6fd", "#bbf7d0", "#fef08a", "#fed7aa"],
+    bright: ["#ff0000", "#00ff00", "#0000ff", "#ff00ff", "#ffff00", "#00ffff"],
+    grayscale: ["#111111", "#333333", "#555555", "#777777", "#999999", "#bbbbbb"],
+    accessibility: ["#0072B2", "#E69F00", "#56B4E9", "#009E73", "#F0E442", "#D55E00"],
+  };
+
+  const generateClassColors = (classes: string[], scheme: string) => {
+    const colors = colorSchemes[scheme as keyof typeof colorSchemes] || colorSchemes.default;
+    const newClassColors: ClassColor = {};
+    
+    classes.forEach((className, index) => {
+      newClassColors[className] = colors[index % colors.length];
+    });
+    
+    return newClassColors;
+  };
+
+  // Fetch the image and bounding boxes when the selected files change
+  useEffect(() => {
+    const fetchData = async () => {
+      if (!selectedGeojsonFilename || !selectedImageFilename) {
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+      
+      try {
+        // Using the correct endpoint to fetch image data and bounding boxes
+        const response = await axios.get(`${apiBaseUrl}/get-image-data/${selectedImageFilename}/`, {
+          params: { geojson_filename: selectedGeojsonFilename }
+        });
+        
+        // Set image URL from response
+        setImageUrl(response.data.image_url);
+        
+        // Set bounding boxes from response
+        const boxes = response.data.bboxes;
+        setBoundingBoxes(boxes);
+        
+        // Count classes
+        const counts: ClassCount = {};
+        boxes.forEach((box: BoundingBox) => {
+          counts[box.class_name] = (counts[box.class_name] || 0) + 1;
+        });
+        setClassCounts(counts);
+        
+        // Generate colors for classes
+        const classes = Object.keys(counts);
+        setClassColors(generateClassColors(classes, colorScheme));
+        
+      } catch (err) {
+        console.error('Error fetching visualization data:', err);
+        setError('Failed to load visualization data.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchData();
+  }, [selectedGeojsonFilename, selectedImageFilename, apiBaseUrl, colorScheme]);
+
+  // Update colors when color scheme changes
+  useEffect(() => {
+    if (Object.keys(classCounts).length > 0) {
+      setClassColors(generateClassColors(Object.keys(classCounts), colorScheme));
+    }
+  }, [colorScheme, classCounts]);
+
+  const handleZoomIn = () => {
+    setScale(prevScale => Math.min(prevScale + 0.25, 4));
+  };
+
+  const handleZoomOut = () => {
+    setScale(prevScale => Math.max(prevScale - 0.25, 0.5));
+  };
+
+  const handleReset = () => {
+    setScale(1);
+  };
+
+  // Filter bounding boxes based on selected class
+  const filteredBoxes = selectedClass === "all" 
+    ? boundingBoxes 
+    : boundingBoxes.filter(box => box.class_name === selectedClass);
+
+  if (loading) {
+    return (
+      <div className="w-full p-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Image Visualization</CardTitle>
+            <CardDescription>Loading visualization data...</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col items-center">
+            <Skeleton className="w-full h-[500px] rounded-md" />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="w-full p-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Image Visualization</CardTitle>
+            <CardDescription className="text-red-500">{error}</CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!selectedGeojsonFilename || !selectedImageFilename) {
+    return (
+      <div className="w-full p-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Image Visualization</CardTitle>
+            <CardDescription>Please select both an image and a GeoJSON file to visualize.</CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full p-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center justify-between">
+            <span>Image Visualization</span>
+            <div className="flex space-x-2">
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="outline" size="icon" onClick={handleZoomIn}>
+                      <ZoomIn className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Zoom In</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="outline" size="icon" onClick={handleZoomOut}>
+                      <ZoomOut className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Zoom Out</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="outline" size="icon" onClick={handleReset}>
+                      <RefreshCw className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Reset Zoom</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="outline" 
+                      size="icon"
+                      onClick={() => setShowBoxes(!showBoxes)}
+                    >
+                      {showBoxes ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{showBoxes ? "Hide Boxes" : "Show Boxes"}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="icon">
+                    <Settings className="h-4 w-4" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-80">
+                  <div className="space-y-4">
+                    <h4 className="font-medium">Visualization Settings</h4>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="boxOpacity">Box Opacity</Label>
+                      <Slider
+                        id="boxOpacity"
+                        defaultValue={[boxOpacity]}
+                        min={0.1}
+                        max={1}
+                        step={0.1}
+                        onValueChange={(value) => setBoxOpacity(value[0])}
+                      />
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="boxThickness">Box Thickness</Label>
+                      <Slider
+                        id="boxThickness"
+                        defaultValue={[boxThickness]}
+                        min={1}
+                        max={5}
+                        step={1}
+                        onValueChange={(value) => setBoxThickness(value[0])}
+                      />
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="colorScheme">Color Scheme</Label>
+                      <Select 
+                        value={colorScheme} 
+                        onValueChange={setColorScheme}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select a color scheme" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="default">Default</SelectItem>
+                          <SelectItem value="pastel">Pastel</SelectItem>
+                          <SelectItem value="bright">Bright</SelectItem>
+                          <SelectItem value="grayscale">Grayscale</SelectItem>
+                          <SelectItem value="accessibility">Accessibility</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+          </CardTitle>
+          <CardDescription>
+            {selectedImageFilename} with {boundingBoxes.length} bounding boxes from {selectedGeojsonFilename}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Tabs defaultValue="visualization" className="w-full">
+            <TabsList>
+              <TabsTrigger value="visualization">Visualization</TabsTrigger>
+              <TabsTrigger value="analytics">Analytics</TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="visualization" className="space-y-4">
+              <div className="flex flex-wrap gap-2 mb-4">
+                <Badge 
+                  variant={selectedClass === "all" ? "default" : "outline"}
+                  className="cursor-pointer"
+                  onClick={() => setSelectedClass("all")}
+                >
+                  All ({boundingBoxes.length})
+                </Badge>
+                
+                {Object.keys(classCounts).map((className) => (
+                  <Badge 
+                    key={className}
+                    variant={selectedClass === className ? "default" : "outline"}
+                    className="cursor-pointer"
+                    onClick={() => setSelectedClass(className)}
+                    style={{
+                      backgroundColor: selectedClass === className ? classColors[className] : 'transparent',
+                      borderColor: classColors[className],
+                      color: selectedClass === className ? 'white' : undefined
+                    }}
+                  >
+                    {className} ({classCounts[className]})
+                  </Badge>
+                ))}
+              </div>
+              
+              <div 
+                ref={containerRef}
+                className="relative overflow-auto border rounded-md bg-muted/30"
+                style={{ 
+                  height: '500px', 
+                  maxWidth: '100%'
+                }}
+              >
+                <div className="relative inline-block origin-top-left" style={{ transform: `scale(${scale})` }}>
+                  {imageUrl && (
+                    <img
+                      ref={imageRef}
+                      src={imageUrl}
+                      alt="Selected image"
+                      className="max-w-none"
+                      onLoad={() => setLoading(false)}
+                    />
+                  )}
+                  
+                  {showBoxes && !loading && imageRef.current && (
+                    <>
+                      {filteredBoxes.map((box, index) => (
+                        <div
+                          key={box.id || `box-${index}`}
+                          className="absolute border-2 pointer-events-none transition-all duration-200"
+                          style={{
+                            left: `${box.xmin}px`,
+                            top: `${box.ymin}px`,
+                            width: `${box.xmax - box.xmin}px`,
+                            height: `${box.ymax - box.ymin}px`,
+                            borderColor: classColors[box.class_name] || '#f43f5e',
+                            borderWidth: highlightedBox === (box.id || `box-${index}`) ? `${boxThickness + 2}px` : `${boxThickness}px`,
+                            backgroundColor: `${classColors[box.class_name] || '#f43f5e'}${Math.floor(boxOpacity * 255).toString(16).padStart(2, '0')}`,
+                            opacity: highlightedBox === (box.id || `box-${index}`) ? 0.8 : 1
+                          }}
+                        />
+                      ))}
+                      
+                      {filteredBoxes.map((box, index) => (
+                        <div
+                          key={`label-${box.id || index}`}
+                          className="absolute px-1 text-xs text-white rounded-sm pointer-events-auto cursor-pointer"
+                          style={{
+                            left: `${box.xmin}px`,
+                            top: `${box.ymin - 20}px`,
+                            backgroundColor: classColors[box.class_name] || '#f43f5e',
+                          }}
+                          onMouseEnter={() => setHighlightedBox(box.id || `box-${index}`)}
+                          onMouseLeave={() => setHighlightedBox(null)}
+                        >
+                          {box.class_name} {box.confidence ? `${(box.confidence * 100).toFixed(0)}%` : ''}
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              </div>
+            </TabsContent>
+            
+            <TabsContent value="analytics">
+              <div className="space-y-4">
+                <h3 className="text-lg font-medium">Class Distribution</h3>
+                
+                <div className="space-y-2">
+                  {Object.keys(classCounts).map((className) => (
+                    <div key={className} className="flex items-center justify-between">
+                      <div className="flex items-center">
+                        <div 
+                          className="w-4 h-4 mr-2 rounded-full" 
+                          style={{ backgroundColor: classColors[className] }}
+                        />
+                        <span>{className}</span>
+                      </div>
+                      <div className="flex items-center">
+                        <span className="mr-2">{classCounts[className]}</span>
+                        <div className="w-32 bg-muted rounded-full h-2 overflow-hidden">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${(classCounts[className] / boundingBoxes.length) * 100}%` }}
+                            transition={{ duration: 0.5 }}
+                            className="h-full rounded-full"
+                            style={{ backgroundColor: classColors[className] }}
+                          />
+                        </div>
+                        <span className="ml-2">
+                          {((classCounts[className] / boundingBoxes.length) * 100).toFixed(1)}%
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

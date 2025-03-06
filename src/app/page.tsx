@@ -21,6 +21,7 @@ import SettingsDrawer from '../components/SettingsDrawer';
 import NavigationSidebar from '../components/NavigationSidebar';
 import { TransformationOptionsProvider } from "@/components/context/TransformationOptionsContext";
 import { ClassDistribution } from "@/components/ClassDistribution";
+import { ImageVisualization } from "@/components/ImageVisualization";
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
@@ -434,6 +435,10 @@ function SatelliteImagePreprocessorInner() {
                 <GeojsonBrowser geojson={geojson} />
                 <div className="p-4">
                   <ClassDistribution selectedGeojsonFilename={geojson.selectedGeojsonFilename}/>
+                  <ImageVisualization 
+                    selectedGeojsonFilename={geojson.selectedGeojsonFilename} 
+                    selectedImageFilename={selectedImageId} 
+                  />
                 </div>
               </>
             )}
