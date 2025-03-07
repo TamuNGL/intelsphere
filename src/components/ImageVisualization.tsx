@@ -90,6 +90,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   const [isImageSelectorOpen, setIsImageSelectorOpen] = useState<boolean>(false);
   const [isLoadingImages, setIsLoadingImages] = useState<boolean>(false);
   const [activeImageTab, setActiveImageTab] = useState<string>("original");
+  const [isPreprocessedImage, setIsPreprocessedImage] = useState<boolean>(false);
   
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -120,6 +121,13 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
         if (preprocessedResponse.ok) {
           const data = await preprocessedResponse.json();
           setPreprocessedImages(data.images);
+          
+          // Check if current image is a preprocessed image
+          if (localSelectedImage) {
+            const isPreprocessed = data.images.some((img: UploadedImage) => img.filename === localSelectedImage);
+            setIsPreprocessedImage(isPreprocessed);
+            setActiveImageTab(isPreprocessed ? "preprocessed" : "original");
+          }
         }
       } catch (error) {
         console.error("Error loading images:", error);
@@ -129,7 +137,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     };
     
     fetchImages();
-  }, [apiBaseUrl]);
+  }, [apiBaseUrl, localSelectedImage]);
 
   // Use either the prop-provided image or locally selected image
   useEffect(() => {
@@ -215,13 +223,9 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   };
 
   const handleImageSelection = (filename: string, isPreprocessed: boolean = false) => {
-    if (isPreprocessed) {
-      setLocalSelectedImage(filename);
-      setActiveImageTab("preprocessed");
-    } else {
-      setLocalSelectedImage(filename);
-      setActiveImageTab("original");
-    }
+    setLocalSelectedImage(filename);
+    setIsPreprocessedImage(isPreprocessed);
+    setActiveImageTab(isPreprocessed ? "preprocessed" : "original");
     setIsImageSelectorOpen(false);
   };
 
@@ -566,7 +570,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
           </CardTitle>
           <CardDescription>
             {localSelectedImage} with {boundingBoxes.length} bounding boxes from {selectedGeojsonFilename}
-            {activeImageTab === "preprocessed" && <span className="ml-2 text-blue-500">(Using preprocessed image)</span>}
+            {isPreprocessedImage && <span className="ml-2">(Using preprocessed image)</span>}
           </CardDescription>
         </CardHeader>
         <CardContent>
