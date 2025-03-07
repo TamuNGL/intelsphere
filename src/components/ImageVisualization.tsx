@@ -85,9 +85,11 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   const [classCounts, setClassCounts] = useState<ClassCount>({});
   const [colorScheme, setColorScheme] = useState<string>("default");
   const [availableImages, setAvailableImages] = useState<UploadedImage[]>([]);
+  const [preprocessedImages, setPreprocessedImages] = useState<UploadedImage[]>([]);
   const [localSelectedImage, setLocalSelectedImage] = useState<string | null>(selectedImageFilename);
   const [isImageSelectorOpen, setIsImageSelectorOpen] = useState<boolean>(false);
   const [isLoadingImages, setIsLoadingImages] = useState<boolean>(false);
+  const [activeImageTab, setActiveImageTab] = useState<string>("original");
   
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -103,26 +105,37 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
 
   // Load available images for selector
   useEffect(() => {
-    const fetchAvailableImages = async () => {
+    const fetchImages = async () => {
       setIsLoadingImages(true);
       try {
-        const response = await axios.get(`${apiBaseUrl}/uploaded-images/`, {
-          params: { page: 1, page_size: 100 }  // Get a large batch of images
-        });
-        setAvailableImages(response.data.images);
+        // Fetch original images
+        const originalResponse = await fetch(`${apiBaseUrl}/uploaded-images/?page=1&page_size=100`);
+        if (originalResponse.ok) {
+          const data = await originalResponse.json();
+          setAvailableImages(data.images);
+        }
+        
+        // Fetch preprocessed images
+        const preprocessedResponse = await fetch(`${apiBaseUrl}/preprocessed-images/?page=1&page_size=100`);
+        if (preprocessedResponse.ok) {
+          const data = await preprocessedResponse.json();
+          setPreprocessedImages(data.images);
+        }
       } catch (error) {
-        console.error('Error fetching available images:', error);
+        console.error("Error loading images:", error);
       } finally {
         setIsLoadingImages(false);
       }
     };
-
-    fetchAvailableImages();
+    
+    fetchImages();
   }, [apiBaseUrl]);
 
   // Use either the prop-provided image or locally selected image
   useEffect(() => {
-    setLocalSelectedImage(selectedImageFilename);
+    if (selectedImageFilename) {
+      setLocalSelectedImage(selectedImageFilename);
+    }
   }, [selectedImageFilename]);
 
   const generateClassColors = (classes: string[], scheme: string) => {
@@ -201,8 +214,14 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     setScale(1);
   };
 
-  const handleImageSelection = (filename: string) => {
-    setLocalSelectedImage(filename);
+  const handleImageSelection = (filename: string, isPreprocessed: boolean = false) => {
+    if (isPreprocessed) {
+      setLocalSelectedImage(filename);
+      setActiveImageTab("preprocessed");
+    } else {
+      setLocalSelectedImage(filename);
+      setActiveImageTab("original");
+    }
     setIsImageSelectorOpen(false);
   };
 
@@ -270,28 +289,67 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                       <Skeleton className="h-32 w-32 rounded" />
                     </div>
                   ) : (
-                    <ScrollArea className="h-[60vh]">
-                      <div className="grid grid-cols-3 gap-4 p-4">
-                        {availableImages.map((image) => (
-                          <div
-                            key={image.filename}
-                            className={`relative cursor-pointer border rounded-md overflow-hidden ${
-                              localSelectedImage === image.filename ? "ring-2 ring-primary" : ""
-                            }`}
-                            onClick={() => handleImageSelection(image.filename)}
-                          >
-                            <img
-                              src={image.thumbnail_url}
-                              alt={image.filename}
-                              className="w-full h-24 object-cover"
-                            />
-                            <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
-                              {image.filename}
-                            </div>
+                    <Tabs defaultValue="original" value={activeImageTab} onValueChange={setActiveImageTab}>
+                      <TabsList className="mb-4">
+                        <TabsTrigger value="original">Original Images</TabsTrigger>
+                        <TabsTrigger value="preprocessed">Preprocessed Images</TabsTrigger>
+                      </TabsList>
+                      
+                      <TabsContent value="original">
+                        <ScrollArea className="h-[60vh]">
+                          <div className="grid grid-cols-3 gap-4 p-4">
+                            {availableImages.map((image) => (
+                              <div
+                                key={image.filename}
+                                className={`relative cursor-pointer border rounded-md overflow-hidden ${
+                                  localSelectedImage === image.filename && activeImageTab === "original" ? "ring-2 ring-primary" : ""
+                                }`}
+                                onClick={() => handleImageSelection(image.filename, false)}
+                              >
+                                <img
+                                  src={image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename}`}
+                                  alt={image.filename}
+                                  className="w-full h-24 object-cover"
+                                />
+                                <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
+                                  {image.filename}
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    </ScrollArea>
+                        </ScrollArea>
+                      </TabsContent>
+                      
+                      <TabsContent value="preprocessed">
+                        <ScrollArea className="h-[60vh]">
+                          <div className="grid grid-cols-3 gap-4 p-4">
+                            {preprocessedImages.map((image) => (
+                              <div
+                                key={image.filename}
+                                className={`relative cursor-pointer border rounded-md overflow-hidden ${
+                                  localSelectedImage === image.filename && activeImageTab === "preprocessed" ? "ring-2 ring-primary" : ""
+                                }`}
+                                onClick={() => handleImageSelection(image.filename, true)}
+                              >
+                                <img
+                                  src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename}`}
+                                  alt={image.filename}
+                                  className="w-full h-24 object-cover"
+                                />
+                                <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
+                                  {image.filename}
+                                </div>
+                              </div>
+                            ))}
+                            {preprocessedImages.length === 0 && (
+                              <div className="col-span-3 text-center p-4 text-muted-foreground">
+                                No preprocessed images available
+                              </div>
+                            )}
+                          </div>
+                        </ScrollArea>
+                      </TabsContent>
+                    </Tabs>
                   )}
                   
                   <DialogFooter>
@@ -380,28 +438,67 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                       <Skeleton className="h-32 w-32 rounded" />
                     </div>
                   ) : (
-                    <ScrollArea className="h-[60vh]">
-                      <div className="grid grid-cols-3 gap-4 p-4">
-                        {availableImages.map((image) => (
-                          <div
-                            key={image.filename}
-                            className={`relative cursor-pointer border rounded-md overflow-hidden ${
-                              localSelectedImage === image.filename ? "ring-2 ring-primary" : ""
-                            }`}
-                            onClick={() => handleImageSelection(image.filename)}
-                          >
-                            <img
-                              src={image.thumbnail_url}
-                              alt={image.filename}
-                              className="w-full h-24 object-cover"
-                            />
-                            <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
-                              {image.filename}
-                            </div>
+                    <Tabs defaultValue="original" value={activeImageTab} onValueChange={setActiveImageTab}>
+                      <TabsList className="mb-4">
+                        <TabsTrigger value="original">Original Images</TabsTrigger>
+                        <TabsTrigger value="preprocessed">Preprocessed Images</TabsTrigger>
+                      </TabsList>
+                      
+                      <TabsContent value="original">
+                        <ScrollArea className="h-[60vh]">
+                          <div className="grid grid-cols-3 gap-4 p-4">
+                            {availableImages.map((image) => (
+                              <div
+                                key={image.filename}
+                                className={`relative cursor-pointer border rounded-md overflow-hidden ${
+                                  localSelectedImage === image.filename && activeImageTab === "original" ? "ring-2 ring-primary" : ""
+                                }`}
+                                onClick={() => handleImageSelection(image.filename, false)}
+                              >
+                                <img
+                                  src={image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename}`}
+                                  alt={image.filename}
+                                  className="w-full h-24 object-cover"
+                                />
+                                <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
+                                  {image.filename}
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    </ScrollArea>
+                        </ScrollArea>
+                      </TabsContent>
+                      
+                      <TabsContent value="preprocessed">
+                        <ScrollArea className="h-[60vh]">
+                          <div className="grid grid-cols-3 gap-4 p-4">
+                            {preprocessedImages.map((image) => (
+                              <div
+                                key={image.filename}
+                                className={`relative cursor-pointer border rounded-md overflow-hidden ${
+                                  localSelectedImage === image.filename && activeImageTab === "preprocessed" ? "ring-2 ring-primary" : ""
+                                }`}
+                                onClick={() => handleImageSelection(image.filename, true)}
+                              >
+                                <img
+                                  src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename}`}
+                                  alt={image.filename}
+                                  className="w-full h-24 object-cover"
+                                />
+                                <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
+                                  {image.filename}
+                                </div>
+                              </div>
+                            ))}
+                            {preprocessedImages.length === 0 && (
+                              <div className="col-span-3 text-center p-4 text-muted-foreground">
+                                No preprocessed images available
+                              </div>
+                            )}
+                          </div>
+                        </ScrollArea>
+                      </TabsContent>
+                    </Tabs>
                   )}
                   
                   <DialogFooter>
@@ -469,6 +566,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
           </CardTitle>
           <CardDescription>
             {localSelectedImage} with {boundingBoxes.length} bounding boxes from {selectedGeojsonFilename}
+            {activeImageTab === "preprocessed" && <span className="ml-2 text-blue-500">(Using preprocessed image)</span>}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -509,17 +607,27 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                 ref={containerRef}
                 className="relative overflow-auto border rounded-md bg-muted/30"
                 style={{ 
-                  height: '500px', 
-                  maxWidth: '100%'
+                  maxWidth: '100%',
+                  height: '70vh', // Set a fixed height for the container
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center'
                 }}
               >
-                <div className="relative inline-block origin-top-left" style={{ transform: `scale(${scale})` }}>
+                <div 
+                  className="relative inline-block origin-center" 
+                  style={{ 
+                    transform: `scale(${scale})`,
+                    transformOrigin: 'center',
+                    margin: 'auto'
+                  }}
+                >
                   {imageUrl && (
                     <img
                       ref={imageRef}
                       src={imageUrl}
                       alt="Selected image"
-                      className="max-w-none"
+                      className="max-w-none object-contain"
                       onLoad={() => setLoading(false)}
                     />
                   )}
