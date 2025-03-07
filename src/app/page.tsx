@@ -22,6 +22,7 @@ import NavigationSidebar from '../components/NavigationSidebar';
 import { TransformationOptionsProvider } from "@/components/context/TransformationOptionsContext";
 import { ClassDistribution } from "@/components/ClassDistribution";
 import { ImageVisualization } from "@/components/ImageVisualization";
+import Diffusion from "@/components/Diffusion";
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
@@ -428,6 +429,8 @@ function SatelliteImagePreprocessorInner() {
             )}
             {activeTabState === "diffusion" && (
               <>
+                <GeojsonBrowser geojson={geojson} />
+                <Diffusion selectedGeojsonFilename={geojson.selectedGeojsonFilename} />
               </>
             )}
             {activeTabState === "visualization" && (
