@@ -2,13 +2,44 @@ import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { Feature, Geometry } from 'geojson';
 import useSettings from '../hooks/useSettings';
+import useGeojson from '@/hooks/useGeojson';
+import { Button } from '@/components/ui/button';
+import { FileJson } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | null }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const [features, setFeatures] = useState<Feature<Geometry>[]>([]);
   const { apiBaseUrl } = useSettings();
+  const { geojsonFilesList, fetchGeojsonFilesList, isLoadingGeojsonFiles } = useGeojson();
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const [localSelectedGeojson, setLocalSelectedGeojson] = useState<string | null>(selectedGeojsonFilename);
+  const [isGeojsonSelectorOpen, setIsGeojsonSelectorOpen] = useState<boolean>(false);
+
+  // Fetch available GeoJSON files when component mounts
+  useEffect(() => {
+    if (geojsonFilesList.length === 0 && !isLoadingGeojsonFiles) {
+      fetchGeojsonFilesList();
+    }
+  }, [fetchGeojsonFilesList, geojsonFilesList.length, isLoadingGeojsonFiles]);
+
+  // Update local state when prop changes
+  useEffect(() => {
+    if (selectedGeojsonFilename && selectedGeojsonFilename !== localSelectedGeojson) {
+      setLocalSelectedGeojson(selectedGeojsonFilename);
+    }
+  }, [selectedGeojsonFilename]);
 
   // Fetch only the selected GeoJSON file when it changes
   useEffect(() => {
@@ -20,12 +51,12 @@ const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | nu
     // Reset error state
     setError(null);
     
-    if (selectedGeojsonFilename && apiBaseUrl) {
+    if (localSelectedGeojson && apiBaseUrl) {
       // Create a new AbortController for this fetch
       abortControllerRef.current = new AbortController();
       const signal = abortControllerRef.current.signal;
       
-      fetch(`${apiBaseUrl}/static/geojson/${selectedGeojsonFilename}`, { signal })
+      fetch(`${apiBaseUrl}/static/geojson/${localSelectedGeojson}`, { signal })
         .then(res => {
           if (!res.ok) {
             throw new Error(`Server responded with ${res.status}: ${res.statusText}`);
@@ -43,7 +74,7 @@ const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | nu
         .catch(err => {
           // Don't set error state for aborted requests
           if (err.name !== 'AbortError') {
-            console.error(`Error loading ${selectedGeojsonFilename}:`, err);
+            console.error(`Error loading ${localSelectedGeojson}:`, err);
             setError(`Failed to load GeoJSON: ${err.message}`);
             setFeatures([]);
           }
@@ -59,7 +90,13 @@ const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | nu
         abortControllerRef.current = null;
       }
     };
-  }, [selectedGeojsonFilename, apiBaseUrl]);
+  }, [localSelectedGeojson, apiBaseUrl]);
+
+  // Function to handle GeoJSON selection
+  const handleGeojsonSelection = (filename: string) => {
+    setLocalSelectedGeojson(filename);
+    setIsGeojsonSelectorOpen(false);
+  };
 
   useEffect(() => {
     // Don't try to create map if there are no features or there's an error
@@ -195,6 +232,22 @@ const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | nu
   // Render the map or error message
   return (
     <div className="w-full h-full relative">
+      <div className="absolute top-2 left-2 z-10 rounded-md p-2">
+        <Button 
+          variant="outline" 
+          size="sm"
+          onClick={() => setIsGeojsonSelectorOpen(true)}
+          className="flex items-center gap-2"
+        >
+          <FileJson className="h-4 w-4" />
+          {localSelectedGeojson ? 
+            (localSelectedGeojson.length > 20 ? 
+              `${localSelectedGeojson.substring(0, 20)}...` : 
+              localSelectedGeojson) : 
+            "Select GeoJSON"}
+        </Button>
+      </div>
+
       {error && (
         <div className="absolute inset-0 flex items-center justify-center bg-gray-100 bg-opacity-75 z-10">
           <div className="bg-white p-4 rounded shadow-lg text-red-500">
@@ -202,7 +255,76 @@ const Map = ({ selectedGeojsonFilename }: { selectedGeojsonFilename: string | nu
           </div>
         </div>
       )}
+
+      {!localSelectedGeojson && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-100 bg-opacity-75 z-10">
+          <div className="bg-white p-4 rounded shadow-lg">
+            <p className="mb-4">Please select a GeoJSON file to display on the map</p>
+            <Button onClick={() => setIsGeojsonSelectorOpen(true)}>
+              <FileJson className="h-4 w-4 mr-2" />
+              Select GeoJSON
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div ref={mapContainerRef} className="w-full h-full" />
+
+      {/* GeoJSON Selector Dialog */}
+      <Dialog open={isGeojsonSelectorOpen} onOpenChange={setIsGeojsonSelectorOpen}>
+        <DialogContent className="sm:max-w-[600px] max-h-[80vh]">
+          <DialogHeader>
+            <DialogTitle>Select a GeoJSON File</DialogTitle>
+            <DialogDescription>
+              Choose a GeoJSON file to display on the map.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {isLoadingGeojsonFiles ? (
+            <div className="flex justify-center py-8">
+              <Skeleton className="h-32 w-32 rounded" />
+            </div>
+          ) : (
+            <ScrollArea className="h-[60vh]">
+              <div className="space-y-2 p-4">
+                {geojsonFilesList.length > 0 ? (
+                  geojsonFilesList.map((filename) => (
+                    <div
+                      key={filename}
+                      className={`p-2 border rounded-md cursor-pointer hover:bg-muted transition-colors ${
+                        localSelectedGeojson === filename ? "bg-primary/10 border-primary" : ""
+                      }`}
+                      onClick={() => handleGeojsonSelection(filename)}
+                    >
+                      <div className="flex items-center">
+                        <FileJson className="h-4 w-4 mr-2 text-primary" />
+                        <span>{filename}</span>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center p-4 text-muted-foreground">
+                    No GeoJSON files available
+                  </div>
+                )}
+              </div>
+            </ScrollArea>
+          )}
+          
+          <DialogFooter>
+            <Button 
+              variant="outline" 
+              onClick={() => fetchGeojsonFilesList()}
+              disabled={isLoadingGeojsonFiles}
+            >
+              {isLoadingGeojsonFiles ? "Loading..." : "Refresh List"}
+            </Button>
+            <Button onClick={() => setIsGeojsonSelectorOpen(false)}>
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
