@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { AlertCircle, Cloud, AlertTriangle, CloudSnow, Cloudy, Droplets, Paintbrush, Loader2, FileJson } from "lucide-react";
+import { AlertCircle, Cloud, AlertTriangle, CloudSnow, Cloudy, Droplets, Paintbrush, Loader2, FileJson, Check, Image as ImageIcon } from "lucide-react";
 import useSettings from '@/hooks/useSettings';
 import useGeojson from '@/hooks/useGeojson';
 import { Button } from '@/components/ui/button';
@@ -90,6 +90,7 @@ interface DiffusionConfig {
   batch_size: number;
   save_control_images: boolean;
   geojson_filename: string | null;
+  selected_images: string[]; // Add new property for selected images
   controlnets: ControlNet[];
   augmentation_styles: AugmentationStyles;
 }
@@ -113,6 +114,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     batch_size: 1,
     save_control_images: false,
     geojson_filename: selectedGeojsonFilename,
+    selected_images: [], // Initialize with empty array
     controlnets: [
       {
         type: "canny",
@@ -155,6 +157,13 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       }
     }
   });
+
+  // State for preprocessed images
+  const [availableImages, setAvailableImages] = useState<any[]>([]);
+  const [loadingImages, setLoadingImages] = useState<boolean>(false);
+  const [imagesPage, setImagesPage] = useState<number>(1);
+  const [totalImages, setTotalImages] = useState<number>(0);
+  const [imageSearchQuery, setImageSearchQuery] = useState<string>('');
 
   // Load saved styles from localStorage on component mount
   useEffect(() => {
@@ -323,10 +332,78 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     }));
   };
 
+  // Function to fetch available preprocessed images
+  const fetchAvailableImages = async (page = 1) => {
+    try {
+      setLoadingImages(true);
+      const response = await axios.get(`${apiBaseUrl}/preprocessed-images/`, {
+        params: { page, page_size: 20, search: imageSearchQuery }
+      });
+      setAvailableImages(response.data.images || []);
+      setTotalImages(response.data.total || 0);
+      setImagesPage(page);
+    } catch (error) {
+      console.error('Error fetching preprocessed images:', error);
+      setError('Failed to load preprocessed images.');
+    } finally {
+      setLoadingImages(false);
+    }
+  };
+
+  // Fetch available preprocessed images on component mount
+  useEffect(() => {
+    fetchAvailableImages();
+  }, [apiBaseUrl, imageSearchQuery]);
+
+  // Toggle image selection
+  const toggleImageSelection = (filename: string) => {
+    setConfig(prevConfig => {
+      const selectedImages = [...prevConfig.selected_images];
+      
+      if (selectedImages.includes(filename)) {
+        // Remove if already selected
+        return {
+          ...prevConfig,
+          selected_images: selectedImages.filter(name => name !== filename)
+        };
+      } else {
+        // Add if not already selected
+        return {
+          ...prevConfig,
+          selected_images: [...selectedImages, filename]
+        };
+      }
+    });
+  };
+
+  // Select or deselect all images
+  const toggleSelectAll = () => {
+    setConfig(prevConfig => {
+      if (prevConfig.selected_images.length === availableImages.length) {
+        // If all are selected, deselect all
+        return {
+          ...prevConfig,
+          selected_images: []
+        };
+      } else {
+        // Otherwise select all
+        return {
+          ...prevConfig,
+          selected_images: availableImages.map(img => img.filename)
+        };
+      }
+    });
+  };
+
   // Function to run the diffusion process
   const runDiffusion = async () => {
     if (!config.geojson_filename) {
       setError("Please select a GeoJSON file first");
+      return;
+    }
+
+    if (config.selected_images.length === 0) {
+      setError("Please select at least one image to augment");
       return;
     }
     
@@ -487,6 +564,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           <TabsTrigger value="config">Configuration</TabsTrigger>
           <TabsTrigger value="styles">Augmentation Styles</TabsTrigger>
           <TabsTrigger value="controlnets">ControlNet Models</TabsTrigger>
+          <TabsTrigger value="images">Images</TabsTrigger>
           <TabsTrigger value="results">Results</TabsTrigger>
           <TabsTrigger value="logs">Logs</TabsTrigger>
         </TabsList>
@@ -872,6 +950,112 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                     </AccordionItem>
                   ))}
                 </Accordion>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="images" className="mt-0 h-full">
+            <Card className="h-full">
+              <CardHeader>
+                <CardTitle>Select Images to Augment</CardTitle>
+                <CardDescription>Choose which preprocessed images to apply augmentation styles to</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="relative w-full max-w-sm">
+                    <Input
+                      placeholder="Search images..."
+                      value={imageSearchQuery}
+                      onChange={(e) => setImageSearchQuery(e.target.value)}
+                      className="pr-8"
+                    />
+                    <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                      <svg className="w-4 h-4 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="M21 21l-4.35-4.35" />
+                      </svg>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    onClick={toggleSelectAll}
+                    className="ml-2"
+                  >
+                    {config.selected_images.length === availableImages.length && availableImages.length > 0
+                      ? "Deselect All"
+                      : "Select All"}
+                  </Button>
+                </div>
+
+                {loadingImages ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                    <span className="ml-2 text-muted-foreground">Loading images...</span>
+                  </div>
+                ) : availableImages.length === 0 ? (
+                  <div className="text-center py-12 border rounded-lg bg-muted/30">
+                    <ImageIcon className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
+                    <p className="text-lg font-medium">No preprocessed images found</p>
+                    <p className="text-sm text-muted-foreground mt-2">Preprocess some images first before augmentation</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                    {availableImages.map((image) => (
+                      <div
+                        key={image.filename}
+                        className={`relative rounded-lg overflow-hidden border cursor-pointer transition-all ${
+                          config.selected_images.includes(image.filename)
+                            ? "ring-2 ring-primary border-primary"
+                            : "hover:border-muted-foreground/50"
+                        }`}
+                        onClick={() => toggleImageSelection(image.filename)}
+                      >
+                        <div className="aspect-square relative">
+                          <img
+                            src={image.image_url}
+                            alt={image.filename}
+                            className="object-cover w-full h-full"
+                          />
+                          {config.selected_images.includes(image.filename) && (
+                            <div className="absolute top-2 right-2 bg-primary text-primary-foreground rounded-full p-1">
+                              <Check className="h-4 w-4" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="p-2 text-xs truncate">{image.filename}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {totalImages > availableImages.length && (
+                  <div className="flex justify-center mt-4 space-x-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => fetchAvailableImages(imagesPage - 1)}
+                      disabled={imagesPage === 1 || loadingImages}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => fetchAvailableImages(imagesPage + 1)}
+                      disabled={imagesPage * 20 >= totalImages || loadingImages}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                )}
+
+                {config.selected_images.length > 0 && (
+                  <div className="mt-4 p-3 bg-muted rounded-lg">
+                    <p className="text-sm font-medium">
+                      {config.selected_images.length} image{config.selected_images.length !== 1 && 's'} selected
+                    </p>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
