@@ -118,6 +118,20 @@ export default function usePreprocessedImages() {
     fetchPreprocessedImages(currentPreprocessedPage || 1);
   }, [apiBaseUrl, pageSize]); // Re-fetch when these change
 
+  // Add function to get all preprocessed image filenames without pagination
+  const getAllPreprocessedImages = useCallback(async () => {
+    try {
+      // Get all images by requesting a large number of items per page
+      const response = await axios.get(`${apiUrlRef.current}/preprocessed-images/`, {
+        params: { page: 1, page_size: 1000 },
+      });
+      return response.data.images || [];
+    } catch (error) {
+      console.error('Error fetching all preprocessed images:', error);
+      return [];
+    }
+  }, []);
+
   return {
     preprocessedImages,
     totalPreprocessedImages,
@@ -131,6 +145,7 @@ export default function usePreprocessedImages() {
     downloadPreprocessedImage,
     deleteAllPreprocessedImages,
     downloadAllPreprocessedImages,
-    setPreprocessedImages
+    setPreprocessedImages,
+    getAllPreprocessedImages  // Add this new function to the return object
   };
 }
