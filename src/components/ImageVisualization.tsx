@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { motion } from 'framer-motion';
-import { ZoomIn, ZoomOut, RefreshCw, Eye, EyeOff, Settings, Image as ImageIcon } from 'lucide-react';
+import { ZoomIn, ZoomOut, RefreshCw, Eye, EyeOff, Settings, Image as ImageIcon, FileJson } from 'lucide-react';
 import useSettings from '@/hooks/useSettings';
+import useGeojson from '@/hooks/useGeojson';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -71,6 +72,7 @@ interface UploadedImage {
 
 export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilename }: ImageVisualizationProps) {
   const { apiBaseUrl } = useSettings();
+  const { geojsonFilesList, fetchGeojsonFilesList, isLoadingGeojsonFiles } = useGeojson();
   const [boundingBoxes, setBoundingBoxes] = useState<BoundingBox[]>([]);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -87,13 +89,29 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   const [availableImages, setAvailableImages] = useState<UploadedImage[]>([]);
   const [preprocessedImages, setPreprocessedImages] = useState<UploadedImage[]>([]);
   const [localSelectedImage, setLocalSelectedImage] = useState<string | null>(selectedImageFilename);
+  const [localSelectedGeojson, setLocalSelectedGeojson] = useState<string | null>(selectedGeojsonFilename);
   const [isImageSelectorOpen, setIsImageSelectorOpen] = useState<boolean>(false);
+  const [isGeojsonSelectorOpen, setIsGeojsonSelectorOpen] = useState<boolean>(false);
   const [isLoadingImages, setIsLoadingImages] = useState<boolean>(false);
   const [activeImageTab, setActiveImageTab] = useState<string>("original");
   const [isPreprocessedImage, setIsPreprocessedImage] = useState<boolean>(false);
   
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
+  
+  // Fetch available GeoJSON files when component mounts
+  useEffect(() => {
+    if (geojsonFilesList.length === 0 && !isLoadingGeojsonFiles) {
+      fetchGeojsonFilesList();
+    }
+  }, [fetchGeojsonFilesList, geojsonFilesList.length, isLoadingGeojsonFiles]);
+
+  // Update local state when prop changes
+  useEffect(() => {
+    if (selectedGeojsonFilename && selectedGeojsonFilename !== localSelectedGeojson) {
+      setLocalSelectedGeojson(selectedGeojsonFilename);
+    }
+  }, [selectedGeojsonFilename]);
 
   // Color schemes
   const colorSchemes = {
@@ -160,7 +178,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   // Fetch the image and bounding boxes when the selected files change
   useEffect(() => {
     const fetchData = async () => {
-      if (!selectedGeojsonFilename || !localSelectedImage) {
+      if (!localSelectedGeojson || !localSelectedImage) {
         setLoading(false);
         return;
       }
@@ -171,7 +189,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
       try {
         // Using the correct endpoint to fetch image data and bounding boxes
         const response = await axios.get(`${apiBaseUrl}/get-image-data/${localSelectedImage}/`, {
-          params: { geojson_filename: selectedGeojsonFilename }
+          params: { geojson_filename: localSelectedGeojson }
         });
         
         // Set image URL from response
@@ -201,7 +219,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     };
     
     fetchData();
-  }, [selectedGeojsonFilename, localSelectedImage, apiBaseUrl, colorScheme]);
+  }, [localSelectedGeojson, localSelectedImage, apiBaseUrl, colorScheme]);
 
   // Update colors when color scheme changes
   useEffect(() => {
@@ -227,6 +245,11 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     setIsPreprocessedImage(isPreprocessed);
     setActiveImageTab(isPreprocessed ? "preprocessed" : "original");
     setIsImageSelectorOpen(false);
+  };
+
+  const handleGeojsonSelection = (filename: string) => {
+    setLocalSelectedGeojson(filename);
+    setIsGeojsonSelectorOpen(false);
   };
 
   // Filter bounding boxes based on selected class
@@ -263,117 +286,39 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     );
   }
 
-  if (!selectedGeojsonFilename || !localSelectedImage) {
-    return (
-      <div className="w-full p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Image Visualization</CardTitle>
-            <CardDescription>Please select both an image and a GeoJSON file to visualize.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex justify-center mt-4">
-              <Dialog open={isImageSelectorOpen} onOpenChange={setIsImageSelectorOpen}>
-                <DialogTrigger asChild>
-                  <Button>
-                    <ImageIcon className="mr-2 h-4 w-4" />
-                    Select an Image
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-[600px] max-h-[80vh]">
-                  <DialogHeader>
-                    <DialogTitle>Select an Image</DialogTitle>
-                    <DialogDescription>
-                      Choose an image to visualize with the selected GeoJSON file.
-                    </DialogDescription>
-                  </DialogHeader>
-                  
-                  {isLoadingImages ? (
-                    <div className="flex justify-center py-8">
-                      <Skeleton className="h-32 w-32 rounded" />
-                    </div>
-                  ) : (
-                    <Tabs defaultValue="original" value={activeImageTab} onValueChange={setActiveImageTab}>
-                      <TabsList className="mb-4">
-                        <TabsTrigger value="original">Original Images</TabsTrigger>
-                        <TabsTrigger value="preprocessed">Preprocessed Images</TabsTrigger>
-                      </TabsList>
-                      
-                      <TabsContent value="original">
-                        <ScrollArea className="h-[60vh]">
-                          <div className="grid grid-cols-3 gap-4 p-4">
-                            {availableImages.map((image) => (
-                              <div
-                                key={image.filename}
-                                className={`relative cursor-pointer border rounded-md overflow-hidden ${
-                                  localSelectedImage === image.filename && activeImageTab === "original" ? "ring-2 ring-primary" : ""
-                                }`}
-                                onClick={() => handleImageSelection(image.filename, false)}
-                              >
-                                <img
-                                  src={image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename}`}
-                                  alt={image.filename}
-                                  className="w-full h-24 object-cover"
-                                />
-                                <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
-                                  {image.filename}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </ScrollArea>
-                      </TabsContent>
-                      
-                      <TabsContent value="preprocessed">
-                        <ScrollArea className="h-[60vh]">
-                          <div className="grid grid-cols-3 gap-4 p-4">
-                            {preprocessedImages.map((image) => (
-                              <div
-                                key={image.filename}
-                                className={`relative cursor-pointer border rounded-md overflow-hidden ${
-                                  localSelectedImage === image.filename && activeImageTab === "preprocessed" ? "ring-2 ring-primary" : ""
-                                }`}
-                                onClick={() => handleImageSelection(image.filename, true)}
-                              >
-                                <img
-                                  src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename}`}
-                                  alt={image.filename}
-                                  className="w-full h-24 object-cover"
-                                />
-                                <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
-                                  {image.filename}
-                                </div>
-                              </div>
-                            ))}
-                            {preprocessedImages.length === 0 && (
-                              <div className="col-span-3 text-center p-4 text-muted-foreground">
-                                No preprocessed images available
-                              </div>
-                            )}
-                          </div>
-                        </ScrollArea>
-                      </TabsContent>
-                    </Tabs>
-                  )}
-                  
-                  <DialogFooter>
-                    <Button onClick={() => setIsImageSelectorOpen(false)}>Cancel</Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
   return (
     <div className="w-full">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
-            <span>Image Visualization</span>
+            <div className="flex items-center space-x-4">
+              <span>Image Visualization</span>
+              <div className="flex items-center space-x-2">
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => setIsImageSelectorOpen(true)}
+                  className="flex items-center"
+                >
+                  <ImageIcon className="h-3 w-3 mr-1" />
+                  {localSelectedImage ? (localSelectedImage.length > 15 ? 
+                    `${localSelectedImage.substring(0, 15)}...` : localSelectedImage) : 
+                    "Select Image"}
+                </Button>
+                
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => setIsGeojsonSelectorOpen(true)}
+                  className="flex items-center"
+                >
+                  <FileJson className="h-3 w-3 mr-1" />
+                  {localSelectedGeojson ? (localSelectedGeojson.length > 15 ? 
+                    `${localSelectedGeojson.substring(0, 15)}...` : localSelectedGeojson) : 
+                    "Select GeoJSON"}
+                </Button>
+              </div>
+            </div>
             <div className="flex space-x-2">
               <TooltipProvider>
                 <Tooltip>
@@ -422,94 +367,6 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                   <TooltipContent>{showBoxes ? "Hide Boxes" : "Show Boxes"}</TooltipContent>
                 </Tooltip>
               </TooltipProvider>
-              
-              <Dialog open={isImageSelectorOpen} onOpenChange={setIsImageSelectorOpen}>
-                <DialogTrigger asChild>
-                  <Button variant="outline" size="icon">
-                    <ImageIcon className="h-4 w-4" />
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-[600px] max-h-[80vh]">
-                  <DialogHeader>
-                    <DialogTitle>Select an Image</DialogTitle>
-                    <DialogDescription>
-                      Choose an image to visualize with the selected GeoJSON file.
-                    </DialogDescription>
-                  </DialogHeader>
-                  
-                  {isLoadingImages ? (
-                    <div className="flex justify-center py-8">
-                      <Skeleton className="h-32 w-32 rounded" />
-                    </div>
-                  ) : (
-                    <Tabs defaultValue="original" value={activeImageTab} onValueChange={setActiveImageTab}>
-                      <TabsList className="mb-4">
-                        <TabsTrigger value="original">Original Images</TabsTrigger>
-                        <TabsTrigger value="preprocessed">Preprocessed Images</TabsTrigger>
-                      </TabsList>
-                      
-                      <TabsContent value="original">
-                        <ScrollArea className="h-[60vh]">
-                          <div className="grid grid-cols-3 gap-4 p-4">
-                            {availableImages.map((image) => (
-                              <div
-                                key={image.filename}
-                                className={`relative cursor-pointer border rounded-md overflow-hidden ${
-                                  localSelectedImage === image.filename && activeImageTab === "original" ? "ring-2 ring-primary" : ""
-                                }`}
-                                onClick={() => handleImageSelection(image.filename, false)}
-                              >
-                                <img
-                                  src={image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename}`}
-                                  alt={image.filename}
-                                  className="w-full h-24 object-cover"
-                                />
-                                <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
-                                  {image.filename}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </ScrollArea>
-                      </TabsContent>
-                      
-                      <TabsContent value="preprocessed">
-                        <ScrollArea className="h-[60vh]">
-                          <div className="grid grid-cols-3 gap-4 p-4">
-                            {preprocessedImages.map((image) => (
-                              <div
-                                key={image.filename}
-                                className={`relative cursor-pointer border rounded-md overflow-hidden ${
-                                  localSelectedImage === image.filename && activeImageTab === "preprocessed" ? "ring-2 ring-primary" : ""
-                                }`}
-                                onClick={() => handleImageSelection(image.filename, true)}
-                              >
-                                <img
-                                  src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename}`}
-                                  alt={image.filename}
-                                  className="w-full h-24 object-cover"
-                                />
-                                <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
-                                  {image.filename}
-                                </div>
-                              </div>
-                            ))}
-                            {preprocessedImages.length === 0 && (
-                              <div className="col-span-3 text-center p-4 text-muted-foreground">
-                                No preprocessed images available
-                              </div>
-                            )}
-                          </div>
-                        </ScrollArea>
-                      </TabsContent>
-                    </Tabs>
-                  )}
-                  
-                  <DialogFooter>
-                    <Button onClick={() => setIsImageSelectorOpen(false)}>Cancel</Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
               
               <Popover>
                 <PopoverTrigger asChild>
@@ -569,150 +426,315 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
             </div>
           </CardTitle>
           <CardDescription>
-            {localSelectedImage} with {boundingBoxes.length} bounding boxes from {selectedGeojsonFilename}
-            {isPreprocessedImage && <span className="ml-2">(Using preprocessed image)</span>}
+            {localSelectedImage ? 
+              `${localSelectedImage} with ${boundingBoxes.length} bounding boxes from ${localSelectedGeojson}
+              ${isPreprocessedImage ? '(Using preprocessed image)' : ''}` : 
+              'Select an image and GeoJSON file to visualize'}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="visualization" className="w-full">
-            <TabsList>
-              <TabsTrigger value="visualization">Visualization</TabsTrigger>
-              <TabsTrigger value="analytics">Analytics</TabsTrigger>
-            </TabsList>
-            
-            <TabsContent value="visualization" className="space-y-4">
-              <div className="flex flex-wrap gap-2 mb-4">
-                <Badge 
-                  variant={selectedClass === "all" ? "default" : "outline"}
-                  className="cursor-pointer"
-                  onClick={() => setSelectedClass("all")}
-                >
-                  All ({boundingBoxes.length})
-                </Badge>
-                
-                {Object.keys(classCounts).map((className) => (
-                  <Badge 
-                    key={className}
-                    variant={selectedClass === className ? "default" : "outline"}
-                    className="cursor-pointer"
-                    onClick={() => setSelectedClass(className)}
-                    style={{
-                      backgroundColor: selectedClass === className ? classColors[className] : 'transparent',
-                      borderColor: classColors[className],
-                      color: selectedClass === className ? 'white' : undefined
-                    }}
-                  >
-                    {className} ({classCounts[className]})
-                  </Badge>
-                ))}
-              </div>
-              
-              <div 
-                ref={containerRef}
-                className="relative overflow-auto border rounded-md bg-muted/30"
-                style={{ 
-                  maxWidth: '100%',
-                  height: '70vh', // Set a fixed height for the container
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center'
-                }}
-              >
-                <div 
-                  className="relative inline-block origin-center" 
-                  style={{ 
-                    transform: `scale(${scale})`,
-                    transformOrigin: 'center',
-                    margin: 'auto'
-                  }}
-                >
-                  {imageUrl && (
-                    <img
-                      ref={imageRef}
-                      src={imageUrl}
-                      alt="Selected image"
-                      className="max-w-none object-contain"
-                      onLoad={() => setLoading(false)}
-                    />
-                  )}
-                  
-                  {showBoxes && !loading && imageRef.current && (
-                    <>
-                      {filteredBoxes.map((box, index) => (
-                        <div
-                          key={box.id || `box-${index}`}
-                          className="absolute border-2 pointer-events-none transition-all duration-200"
-                          style={{
-                            left: `${box.xmin}px`,
-                            top: `${box.ymin}px`,
-                            width: `${box.xmax - box.xmin}px`,
-                            height: `${box.ymax - box.ymin}px`,
-                            borderColor: classColors[box.class_name] || '#f43f5e',
-                            borderWidth: highlightedBox === (box.id || `box-${index}`) ? `${boxThickness + 2}px` : `${boxThickness}px`,
-                            backgroundColor: `${classColors[box.class_name] || '#f43f5e'}${Math.floor(boxOpacity * 255).toString(16).padStart(2, '0')}`,
-                            opacity: highlightedBox === (box.id || `box-${index}`) ? 0.8 : 1
-                          }}
-                        />
-                      ))}
-                      
-                      {filteredBoxes.map((box, index) => (
-                        <div
-                          key={`label-${box.id || index}`}
-                          className="absolute px-1 text-xs text-white rounded-sm pointer-events-auto cursor-pointer"
-                          style={{
-                            left: `${box.xmin}px`,
-                            top: `${box.ymin - 20}px`,
-                            backgroundColor: classColors[box.class_name] || '#f43f5e',
-                          }}
-                          onMouseEnter={() => setHighlightedBox(box.id || `box-${index}`)}
-                          onMouseLeave={() => setHighlightedBox(null)}
-                        >
-                          {box.class_name} {box.confidence ? `${(box.confidence * 100).toFixed(0)}%` : ''}
-                        </div>
-                      ))}
-                    </>
-                  )}
+          {!localSelectedGeojson || !localSelectedImage ? (
+            <div className="text-center py-8">
+              <div className="flex flex-col items-center space-y-4">
+                <p className="text-muted-foreground">Please select both an image and a GeoJSON file to visualize</p>
+                <div className="flex space-x-4">
+                  <Button onClick={() => setIsImageSelectorOpen(true)}>
+                    <ImageIcon className="mr-2 h-4 w-4" />
+                    Select an Image
+                  </Button>
+                  <Button onClick={() => setIsGeojsonSelectorOpen(true)}>
+                    <FileJson className="mr-2 h-4 w-4" />
+                    Select a GeoJSON File
+                  </Button>
                 </div>
               </div>
-            </TabsContent>
-            
-            <TabsContent value="analytics">
-              <div className="space-y-4">
-                <h3 className="text-lg font-medium">Class Distribution</h3>
-                
-                <div className="space-y-2">
+            </div>
+          ) : (
+            <Tabs defaultValue="visualization" className="w-full">
+              <TabsList>
+                <TabsTrigger value="visualization">Visualization</TabsTrigger>
+                <TabsTrigger value="analytics">Analytics</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="visualization" className="space-y-4">
+                <div className="flex flex-wrap gap-2 mb-4">
+                  <Badge 
+                    variant={selectedClass === "all" ? "default" : "outline"}
+                    className="cursor-pointer"
+                    onClick={() => setSelectedClass("all")}
+                  >
+                    All ({boundingBoxes.length})
+                  </Badge>
+                  
                   {Object.keys(classCounts).map((className) => (
-                    <div key={className} className="flex items-center justify-between">
-                      <div className="flex items-center">
-                        <div 
-                          className="w-4 h-4 mr-2 rounded-full" 
-                          style={{ backgroundColor: classColors[className] }}
-                        />
-                        <span>{className}</span>
-                      </div>
-                      <div className="flex items-center">
-                        <span className="mr-2">{classCounts[className]}</span>
-                        <div className="w-32 bg-muted rounded-full h-2 overflow-hidden">
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: `${(classCounts[className] / boundingBoxes.length) * 100}%` }}
-                            transition={{ duration: 0.5 }}
-                            className="h-full rounded-full"
-                            style={{ backgroundColor: classColors[className] }}
-                          />
-                        </div>
-                        <span className="ml-2">
-                          {((classCounts[className] / boundingBoxes.length) * 100).toFixed(1)}%
-                        </span>
-                      </div>
-                    </div>
+                    <Badge 
+                      key={className}
+                      variant={selectedClass === className ? "default" : "outline"}
+                      className="cursor-pointer"
+                      onClick={() => setSelectedClass(className)}
+                      style={{
+                        backgroundColor: selectedClass === className ? classColors[className] : 'transparent',
+                        borderColor: classColors[className],
+                        color: selectedClass === className ? 'white' : undefined
+                      }}
+                    >
+                      {className} ({classCounts[className]})
+                    </Badge>
                   ))}
                 </div>
-              </div>
-            </TabsContent>
-          </Tabs>
+                
+                <div 
+                  ref={containerRef}
+                  className="relative overflow-auto border rounded-md bg-muted/30"
+                  style={{ 
+                    maxWidth: '100%',
+                    height: '70vh', // Set a fixed height for the container
+                    display: 'flex',
+                    justifyContent: 'center',
+                    alignItems: 'center'
+                  }}
+                >
+                  <div 
+                    className="relative inline-block origin-center" 
+                    style={{ 
+                      transform: `scale(${scale})`,
+                      transformOrigin: 'center',
+                      margin: 'auto'
+                    }}
+                  >
+                    {imageUrl && (
+                      <img
+                        ref={imageRef}
+                        src={imageUrl}
+                        alt="Selected image"
+                        className="max-w-none object-contain"
+                        onLoad={() => setLoading(false)}
+                      />
+                    )}
+                    
+                    {showBoxes && !loading && imageRef.current && (
+                      <>
+                        {filteredBoxes.map((box, index) => (
+                          <div
+                            key={box.id || `box-${index}`}
+                            className="absolute border-2 pointer-events-none transition-all duration-200"
+                            style={{
+                              left: `${box.xmin}px`,
+                              top: `${box.ymin}px`,
+                              width: `${box.xmax - box.xmin}px`,
+                              height: `${box.ymax - box.ymin}px`,
+                              borderColor: classColors[box.class_name] || '#f43f5e',
+                              borderWidth: highlightedBox === (box.id || `box-${index}`) ? `${boxThickness + 2}px` : `${boxThickness}px`,
+                              backgroundColor: `${classColors[box.class_name] || '#f43f5e'}${Math.floor(boxOpacity * 255).toString(16).padStart(2, '0')}`,
+                              opacity: highlightedBox === (box.id || `box-${index}`) ? 0.8 : 1
+                            }}
+                          />
+                        ))}
+                        
+                        {filteredBoxes.map((box, index) => (
+                          <div
+                            key={`label-${box.id || index}`}
+                            className="absolute px-1 text-xs text-white rounded-sm pointer-events-auto cursor-pointer"
+                            style={{
+                              left: `${box.xmin}px`,
+                              top: `${box.ymin - 20}px`,
+                              backgroundColor: classColors[box.class_name] || '#f43f5e',
+                            }}
+                            onMouseEnter={() => setHighlightedBox(box.id || `box-${index}`)}
+                            onMouseLeave={() => setHighlightedBox(null)}
+                          >
+                            {box.class_name} {box.confidence ? `${(box.confidence * 100).toFixed(0)}%` : ''}
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </TabsContent>
+              
+              <TabsContent value="analytics">
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Class Distribution</h3>
+                  
+                  <div className="space-y-2">
+                    {Object.keys(classCounts).map((className) => (
+                      <div key={className} className="flex items-center justify-between">
+                        <div className="flex items-center">
+                          <div 
+                            className="w-4 h-4 mr-2 rounded-full" 
+                            style={{ backgroundColor: classColors[className] }}
+                          />
+                          <span>{className}</span>
+                        </div>
+                        <div className="flex items-center">
+                          <span className="mr-2">{classCounts[className]}</span>
+                          <div className="w-32 bg-muted rounded-full h-2 overflow-hidden">
+                            <motion.div
+                              initial={{ width: 0 }}
+                              animate={{ width: `${(classCounts[className] / boundingBoxes.length) * 100}%` }}
+                              transition={{ duration: 0.5 }}
+                              className="h-full rounded-full"
+                              style={{ backgroundColor: classColors[className] }}
+                            />
+                          </div>
+                          <span className="ml-2">
+                            {((classCounts[className] / boundingBoxes.length) * 100).toFixed(1)}%
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+          )}
         </CardContent>
       </Card>
+
+      {/* Image selector dialog */}
+      <Dialog open={isImageSelectorOpen} onOpenChange={setIsImageSelectorOpen}>
+        <DialogContent className="sm:max-w-[600px] max-h-[80vh]">
+          <DialogHeader>
+            <DialogTitle>Select an Image</DialogTitle>
+            <DialogDescription>
+              Choose an image to visualize with the selected GeoJSON file.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {isLoadingImages ? (
+            <div className="flex justify-center py-8">
+              <Skeleton className="h-32 w-32 rounded" />
+            </div>
+          ) : (
+            <Tabs defaultValue="original" value={activeImageTab} onValueChange={setActiveImageTab}>
+              <TabsList className="mb-4">
+                <TabsTrigger value="original">Original Images</TabsTrigger>
+                <TabsTrigger value="preprocessed">Preprocessed Images</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="original">
+                <ScrollArea className="h-[60vh]">
+                  <div className="grid grid-cols-3 gap-4 p-4">
+                    {availableImages.map((image) => (
+                      <div
+                        key={image.filename}
+                        className={`relative cursor-pointer border rounded-md overflow-hidden ${
+                          localSelectedImage === image.filename && activeImageTab === "original" ? "ring-2 ring-primary" : ""
+                        }`}
+                        onClick={() => handleImageSelection(image.filename, false)}
+                      >
+                        <img
+                          src={image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename}`}
+                          alt={image.filename}
+                          className="w-full h-24 object-cover"
+                        />
+                        <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
+                          {image.filename}
+                        </div>
+                      </div>
+                    ))}
+                    {availableImages.length === 0 && (
+                      <div className="col-span-3 text-center p-4 text-muted-foreground">
+                        No images available. Please upload images first.
+                      </div>
+                    )}
+                  </div>
+                </ScrollArea>
+              </TabsContent>
+              
+              <TabsContent value="preprocessed">
+                <ScrollArea className="h-[60vh]">
+                  <div className="grid grid-cols-3 gap-4 p-4">
+                    {preprocessedImages.map((image) => (
+                      <div
+                        key={image.filename}
+                        className={`relative cursor-pointer border rounded-md overflow-hidden ${
+                          localSelectedImage === image.filename && activeImageTab === "preprocessed" ? "ring-2 ring-primary" : ""
+                        }`}
+                        onClick={() => handleImageSelection(image.filename, true)}
+                      >
+                        <img
+                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename}`}
+                          alt={image.filename}
+                          className="w-full h-24 object-cover"
+                        />
+                        <div className="text-xs p-1 truncate bg-background/80 absolute bottom-0 w-full">
+                          {image.filename}
+                        </div>
+                      </div>
+                    ))}
+                    {preprocessedImages.length === 0 && (
+                      <div className="col-span-3 text-center p-4 text-muted-foreground">
+                        No preprocessed images available
+                      </div>
+                    )}
+                  </div>
+                </ScrollArea>
+              </TabsContent>
+            </Tabs>
+          )}
+          
+          <DialogFooter>
+            <Button onClick={() => setIsImageSelectorOpen(false)}>Cancel</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* GeoJSON selector dialog */}
+      <Dialog open={isGeojsonSelectorOpen} onOpenChange={setIsGeojsonSelectorOpen}>
+        <DialogContent className="sm:max-w-[600px] max-h-[80vh]">
+          <DialogHeader>
+            <DialogTitle>Select a GeoJSON File</DialogTitle>
+            <DialogDescription>
+              Choose a GeoJSON file to visualize with the selected image.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {isLoadingGeojsonFiles ? (
+            <div className="flex justify-center py-8">
+              <Skeleton className="h-32 w-32 rounded" />
+            </div>
+          ) : (
+            <ScrollArea className="h-[60vh]">
+              <div className="space-y-2 p-4">
+                {geojsonFilesList.length > 0 ? (
+                  geojsonFilesList.map((filename) => (
+                    <div
+                      key={filename}
+                      className={`p-2 border rounded-md cursor-pointer hover:bg-muted transition-colors ${
+                        localSelectedGeojson === filename ? "bg-primary/10 border-primary" : ""
+                      }`}
+                      onClick={() => handleGeojsonSelection(filename)}
+                    >
+                      <div className="flex items-center">
+                        <FileJson className="h-4 w-4 mr-2 text-primary" />
+                        <span>{filename}</span>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center p-4 text-muted-foreground">
+                    No GeoJSON files available
+                  </div>
+                )}
+              </div>
+            </ScrollArea>
+          )}
+          
+          <DialogFooter>
+            <Button 
+              variant="outline" 
+              onClick={() => fetchGeojsonFilesList()}
+              disabled={isLoadingGeojsonFiles}
+            >
+              {isLoadingGeojsonFiles ? "Loading..." : "Refresh List"}
+            </Button>
+            <Button onClick={() => setIsGeojsonSelectorOpen(false)}>
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

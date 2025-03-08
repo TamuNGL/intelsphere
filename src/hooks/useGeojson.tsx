@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import useSettings from "./useSettings";
 
@@ -11,6 +11,7 @@ export default function useGeojson() {
   const [geojsonErrorMessage, setGeojsonErrorMessage] = useState<string>('');
   const [selectedGeojsonFilename, setSelectedGeojsonFilename] = useState<string | null>(null);
   const [geojsonFilesList, setGeojsonFilesList] = useState<string[]>([]);
+  const [isLoadingGeojsonFiles, setIsLoadingGeojsonFiles] = useState<boolean>(false);
 
   const { apiBaseUrl, pageSize } = useSettings();
   // Add refs to keep track of current values for event handlers
@@ -23,7 +24,7 @@ export default function useGeojson() {
     pageSizeRef.current = pageSize;
   }, [apiBaseUrl, pageSize]);
 
-  const fetchUploadedGeojsonFiles = async (page = 1) => {
+  const fetchUploadedGeojsonFiles = useCallback(async (page = 1) => {
     try {
       // Always use the most current values from refs
       const response = await axios.get(`${apiUrlRef.current}/uploaded-geojson/`, {
@@ -40,21 +41,34 @@ export default function useGeojson() {
       setGeojsonErrorMessage('Failed to load GeoJSON files.');
       console.error(error);
     }
-  };
+  }, [geojsonSearchQuery, selectedGeojsonFilename]);
 
-  // Add an effect to re-fetch when settings change
+  // Only re-fetch when these dependencies change - not on every render
   useEffect(() => {
-    fetchUploadedGeojsonFiles(currentGeojsonPage || 1);
-  }, [apiBaseUrl, pageSize]);
+    fetchUploadedGeojsonFiles(currentGeojsonPage);
+  }, [apiBaseUrl, pageSize, fetchUploadedGeojsonFiles, currentGeojsonPage]);
 
-  const fetchGeojsonFilesList = async () => {
+  // Memoize the fetchGeojsonFilesList function to prevent unnecessary re-creation
+  const fetchGeojsonFilesList = useCallback(async () => {
+    if (isLoadingGeojsonFiles) return; // Prevent multiple simultaneous requests
+    
     try {
+      setIsLoadingGeojsonFiles(true);
       const response = await axios.get(`${apiUrlRef.current}/geojson-files/`);
       setGeojsonFilesList(response.data.files);
     } catch (error) {
       console.error('Error fetching GeoJSON files:', error);
+    } finally {
+      setIsLoadingGeojsonFiles(false);
     }
-  };
+  }, [isLoadingGeojsonFiles]);
+
+  // Only fetch the GeoJSON files list once on mount, not on every render
+  useEffect(() => {
+    fetchGeojsonFilesList();
+    // No dependencies intentionally - we only want this to run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const uploadGeojson = async (file: File) => {
     try {
@@ -94,6 +108,8 @@ export default function useGeojson() {
         xhr.send(formData);
       });
       await fetchUploadedGeojsonFiles(currentGeojsonPage);
+      // After uploading a new GeoJSON file, refresh the files list
+      await fetchGeojsonFilesList();
     } catch (error) {
       console.error(error);
     }
@@ -117,6 +133,9 @@ export default function useGeojson() {
           setSelectedGeojsonFilename(null);
         }
       }
+      
+      // After deleting a GeoJSON file, refresh the files list
+      await fetchGeojsonFilesList();
     } catch (error) {
       console.error('Error deleting GeoJSON file:', error);
     }
@@ -129,6 +148,9 @@ export default function useGeojson() {
 
       // Clear the selected file
       setSelectedGeojsonFilename(null);
+      
+      // After deleting all GeoJSON files, refresh the files list
+      await fetchGeojsonFilesList();
     } catch (error) {
       console.error('Error deleting all GeoJSON files:', error);
     }
@@ -185,6 +207,7 @@ export default function useGeojson() {
     downloadAllGeojsonFiles,
     geojsonFilesList,
     fetchGeojsonFilesList,
+    isLoadingGeojsonFiles,
     pageSize, // Make sure to expose pageSize in the return object for the component
   };
 }

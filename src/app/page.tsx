@@ -429,13 +429,11 @@ function SatelliteImagePreprocessorInner() {
             )}
             {activeTabState === "diffusion" && (
               <>
-                <GeojsonBrowser geojson={geojson} />
                 <Diffusion selectedGeojsonFilename={geojson.selectedGeojsonFilename} />
               </>
             )}
             {activeTabState === "visualization" && (
               <>
-                <GeojsonBrowser geojson={geojson} />
                 <div className="p-4">
                   <ClassDistribution selectedGeojsonFilename={geojson.selectedGeojsonFilename}/>
                   <ImageVisualization 

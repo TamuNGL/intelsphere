@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { AlertCircle, Cloud, AlertTriangle, CloudSnow, Cloudy, Droplets, Paintbrush, Loader2 } from "lucide-react";
+import { AlertCircle, Cloud, AlertTriangle, CloudSnow, Cloudy, Droplets, Paintbrush, Loader2, FileJson } from "lucide-react";
 import useSettings from '@/hooks/useSettings';
+import useGeojson from '@/hooks/useGeojson';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -99,6 +100,7 @@ interface DiffusionProps {
 
 export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const { apiBaseUrl } = useSettings();
+  const { geojsonFilesList, fetchGeojsonFilesList, isLoadingGeojsonFiles } = useGeojson();
   
   // State for diffusion configuration
   const [config, setConfig] = useState<DiffusionConfig>({
@@ -173,6 +175,14 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       console.error('Error loading styles from localStorage:', error);
     }
   }, []);
+
+  // Fetch available GeoJSON files only once when the component mounts
+  useEffect(() => {
+    // Only fetch if the list is empty
+    if (geojsonFilesList.length === 0 && !isLoadingGeojsonFiles) {
+      fetchGeojsonFilesList();
+    }
+  }, [fetchGeojsonFilesList, geojsonFilesList.length, isLoadingGeojsonFiles]);
 
   // State for running status
   const [isRunning, setIsRunning] = useState(false);
@@ -430,7 +440,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   };
 
   return (
-    <div className="container mx-auto p-4">
+    <div className="w-full p-4">
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-2xl font-bold">Diffusion-based Image Augmentation</h2>
         
@@ -489,6 +499,48 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                 <CardDescription>Configure the basic parameters for the diffusion process.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
+                {/* Add GeoJSON file selection at the top */}
+                <div className="space-y-2 pb-4 border-b mb-2">
+                  <Label htmlFor="geojson-file" className="flex items-center">
+                    <FileJson className="mr-2 h-4 w-4" />
+                    GeoJSON File:
+                  </Label>
+                  <Select 
+                    value={config.geojson_filename || "none"}
+                    onValueChange={(value) => handleConfigChange('geojson_filename', value === "none" ? null : value)}
+                  >
+                    <SelectTrigger id="geojson-file" className="w-full">
+                      <SelectValue placeholder="Select GeoJSON file" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {geojsonFilesList.length === 0 ? (
+                        <SelectItem value="none">No GeoJSON files available</SelectItem>
+                      ) : (
+                        geojsonFilesList.map((filename) => (
+                          <SelectItem key={filename} value={filename}>{filename}</SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground flex items-center">
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="h-6 px-2 text-xs"
+                      disabled={isLoadingGeojsonFiles} 
+                      onClick={() => {
+                        // Prevent spamming the refresh button
+                        if (!isLoadingGeojsonFiles) {
+                          fetchGeojsonFilesList();
+                        }
+                      }}
+                    >
+                      {isLoadingGeojsonFiles ? 'Loading...' : 'Refresh list'}
+                    </Button>
+                    {geojsonFilesList.length === 0 && " No GeoJSON files found. Please upload one first."}
+                  </p>
+                </div>
+                
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="seed">Random Seed:</Label>
