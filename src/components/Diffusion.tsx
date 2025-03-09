@@ -2,7 +2,31 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { AlertCircle, Cloud, AlertTriangle, CloudSnow, Cloudy, Droplets, Paintbrush, Loader2, FileJson, Check, Image as ImageIcon } from "lucide-react";
+import { 
+  AlertCircle, 
+  Cloud, 
+  AlertTriangle, 
+  CloudSnow, 
+  Cloudy, 
+  Droplets, 
+  Paintbrush, 
+  Loader2, 
+  FileJson, 
+  Check, 
+  Image as ImageIcon, 
+  GridIcon, 
+  ListIcon, 
+  Download as DownloadIcon, 
+  XIcon, 
+  ChevronDownIcon, 
+  ChevronUpIcon, 
+  MaximizeIcon, 
+  MoreVerticalIcon,
+  Trash as TrashIcon,
+  CheckSquare as CheckSquareIcon,
+  ChevronRight as ChevronRightIcon,
+  File as FileIcon
+} from "lucide-react";
 import useSettings from '@/hooks/useSettings';
 import useGeojson from '@/hooks/useGeojson';
 import useImages from '@/hooks/useImages';
@@ -56,6 +80,15 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Checkbox } from "@/components/ui/checkbox";
 
 interface AugmentationStyle {
   prompt: string;
@@ -192,6 +225,20 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Use useLocalStorage for the overwrite toggle to persist across refreshes
   const [overwrite, setOverwrite] = useLocalStorage<boolean>("diffusionOverwrite", false);
+
+  // Add these new state variables for augmented image management
+  const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
+  const [selectedAugmentedImages, setSelectedAugmentedImages] = useState<string[]>([]);
+  const [styleFilter, setStyleFilter] = useState<string>("all");
+  const [sortOrder, setSortOrder] = useState<string>("newest");
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState<{show: boolean, style?: string, filename?: string}>({ show: false });
+  const [groupByStyle, setGroupByStyle] = useState<boolean>(true);
+  const [expandedStyles, setExpandedStyles] = useState<Set<string>>(new Set());
+
+  // Add these state variables for download progress tracking
+  const [isDownloading, setIsDownloading] = useState<boolean>(false);
+  const [downloadProgress, setDownloadProgress] = useState<number>(0);
+  const [downloadFileName, setDownloadFileName] = useState<string>("");
 
   // Load saved config from localStorage on component mount
   useEffect(() => {
@@ -863,6 +910,345 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     });
   };
 
+  // Add these new functions for augmented image management
+  const toggleAugmentedImageSelection = (imageId: string) => {
+    setSelectedAugmentedImages(prev => 
+      prev.includes(imageId) 
+        ? prev.filter(id => id !== imageId) 
+        : [...prev, imageId]
+    );
+  };
+
+  const selectAllFilteredImages = () => {
+    const filtered = styleFilter === "all" 
+      ? augmentedImages 
+      : augmentedImages.filter(img => img.style === styleFilter);
+    
+    const imageIds = filtered.map(img => `${img.style}/${img.filename}`);
+    setSelectedAugmentedImages(imageIds);
+  };
+
+  const clearSelection = () => {
+    setSelectedAugmentedImages([]);
+  };
+
+  const deleteSelectedImages = async () => {
+    try {
+      for (const imageId of selectedAugmentedImages) {
+        const [style, filename] = imageId.split('/');
+        await axios.delete(`${apiBaseUrl}/delete-augmented-image/${style}/${filename}`);
+      }
+      setLogMessages(prev => [...prev, `Deleted ${selectedAugmentedImages.length} images.`]);
+      setSelectedAugmentedImages([]);
+      loadAugmentedImages();
+    } catch (error) {
+      console.error('Error deleting images:', error);
+      setError('Failed to delete selected images.');
+    }
+  };
+
+  // Replace the existing download functions with improved versions
+  const downloadImage = async (style: string, filename: string, withMetadata: boolean = false) => {
+    try {
+      setIsDownloading(true);
+      setDownloadFileName(filename);
+      setDownloadProgress(0);
+      
+      let url: string;
+      if (withMetadata) {
+        // Use the API endpoint that includes metadata
+        url = `${apiBaseUrl}/download-augmented-image/${style}/${filename}?include_metadata=true`;
+      } else {
+        // Use the API endpoint for image downloads instead of static files
+        url = `${apiBaseUrl}/api/augmented-images/${style}/${filename}`;
+      }
+      
+      // Using fetch with progress tracking instead of simple link creation
+      const response = await fetch(url);
+      
+      if (!response.ok) {
+        throw new Error(`Failed to download image: ${response.statusText}`);
+      }
+      
+      const contentLength = response.headers.get('content-length');
+      const totalSize = contentLength ? parseInt(contentLength, 10) : 0;
+      let downloadedSize = 0;
+      
+      // Create a reader from the response body
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error('Failed to get response reader');
+      }
+      
+      // Create an array to hold the chunks
+      const chunks: Uint8Array[] = [];
+      
+      // Process the stream
+      while (true) {
+        const { done, value } = await reader.read();
+        
+        if (done) {
+          break;
+        }
+        
+        chunks.push(value);
+        downloadedSize += value.length;
+        
+        if (totalSize > 0) {
+          setDownloadProgress(Math.round((downloadedSize / totalSize) * 100));
+        }
+      }
+      
+      // Combine the chunks into a single Uint8Array
+      const allChunks = new Uint8Array(downloadedSize);
+      let position = 0;
+      for (const chunk of chunks) {
+        allChunks.set(chunk, position);
+        position += chunk.length;
+      }
+      
+      // Convert to blob
+      const blob = new Blob([allChunks]);
+      
+      // Create a download link
+      const url2 = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url2;
+      link.download = withMetadata ? `${filename}_with_metadata.zip` : filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url2);
+      
+      setLogMessages(prev => [...prev, `Downloaded ${filename}${withMetadata ? ' with metadata' : ''} successfully.`]);
+      setIsDownloading(false);
+      setDownloadProgress(100);
+      setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
+    } catch (error) {
+      console.error('Error downloading image:', error);
+      setError(`Failed to download image: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setIsDownloading(false);
+      setDownloadProgress(0);
+    }
+  };
+
+  const downloadSelectedImages = async () => {
+    if (selectedAugmentedImages.length === 0) {
+      setError('No images selected for download.');
+      return;
+    }
+    
+    // If only one image is selected, download it directly
+    if (selectedAugmentedImages.length === 1) {
+      const [style, filename] = selectedAugmentedImages[0].split('/');
+      await downloadImage(style, filename);
+      return;
+    }
+    
+    // For multiple images, offer ZIP download
+    try {
+      setIsDownloading(true);
+      setDownloadFileName("selected_images.zip");
+      setDownloadProgress(0);
+      
+      // Create form data with selected images
+      const formData = new FormData();
+      
+      // Add each selected image to the formData
+      selectedAugmentedImages.forEach((imageId) => {
+        formData.append('image_ids', imageId);
+      });
+      
+      // Use axios to download with progress tracking
+      const response = await axios.post(
+        `${apiBaseUrl}/download-selected-augmented-images/`, 
+        formData,
+        {
+          responseType: 'blob',
+          onDownloadProgress: (progressEvent) => {
+            const percentCompleted = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
+            setDownloadProgress(percentCompleted);
+          }
+        }
+      );
+      
+      // Create a download link for the ZIP file
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'selected_augmented_images.zip';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      setLogMessages(prev => [...prev, `Downloaded ${selectedAugmentedImages.length} images as ZIP file.`]);
+      setIsDownloading(false);
+      setDownloadProgress(100);
+      setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
+    } catch (error) {
+      console.error('Error downloading selected images:', error);
+      setError(`Failed to download selected images: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setIsDownloading(false);
+      setDownloadProgress(0);
+      
+      // Fallback to individual downloads if ZIP fails
+      const shouldFallback = confirm('ZIP download failed. Would you like to download images individually instead?');
+      if (shouldFallback) {
+        for (const imageId of selectedAugmentedImages) {
+          const [style, filename] = imageId.split('/');
+          await downloadImage(style, filename);
+        }
+      }
+    }
+  };
+
+  // New function to download images by style
+  const downloadImagesByStyle = async (styleName: string) => {
+    try {
+      setIsDownloading(true);
+      setDownloadFileName(`${styleName}_images.zip`);
+      setDownloadProgress(0);
+      
+      const response = await axios.get(
+        `${apiBaseUrl}/download-augmented-images-by-style/${styleName}`, 
+        {
+          responseType: 'blob',
+          onDownloadProgress: (progressEvent) => {
+            const percentCompleted = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
+            setDownloadProgress(percentCompleted);
+          }
+        }
+      );
+      
+      // Create a download link for the ZIP file
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${styleName}_augmented_images.zip`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      setLogMessages(prev => [...prev, `Downloaded all ${styleName} style images as ZIP file.`]);
+      setIsDownloading(false);
+      setDownloadProgress(100);
+      setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
+    } catch (error) {
+      console.error(`Error downloading ${styleName} style images:`, error);
+      setError(`Failed to download ${styleName} style images: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setIsDownloading(false);
+      setDownloadProgress(0);
+    }
+  };
+
+  // New function to download all augmented images
+  const downloadAllAugmentedImages = async () => {
+    try {
+      setIsDownloading(true);
+      setDownloadFileName("all_augmented_images.zip");
+      setDownloadProgress(0);
+      
+      const response = await axios.get(
+        `${apiBaseUrl}/download-augmented-images/`, 
+        {
+          responseType: 'blob',
+          onDownloadProgress: (progressEvent) => {
+            const percentCompleted = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
+            setDownloadProgress(percentCompleted);
+          }
+        }
+      );
+      
+      // Create a download link for the ZIP file
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'all_augmented_images.zip';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      setLogMessages(prev => [...prev, "Downloaded all augmented images as ZIP file."]);
+      setIsDownloading(false);
+      setDownloadProgress(100);
+      setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
+    } catch (error) {
+      console.error('Error downloading all augmented images:', error);
+      setError(`Failed to download all augmented images: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setIsDownloading(false);
+      setDownloadProgress(0);
+    }
+  };
+
+  const deleteImage = async (style: string, filename: string) => {
+    try {
+      await axios.delete(`${apiBaseUrl}/delete-augmented-image/${style}/${filename}`);
+      setLogMessages(prev => [...prev, `Deleted ${filename} from style ${style}.`]);
+      loadAugmentedImages();
+      setShowDeleteConfirm({ show: false });
+    } catch (error) {
+      console.error('Error deleting image:', error);
+      setError(`Failed to delete image ${filename}.`);
+    }
+  };
+
+  const toggleStyleExpansion = (style: string) => {
+    setExpandedStyles(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(style)) {
+        newSet.delete(style);
+      } else {
+        newSet.add(style);
+      }
+      return newSet;
+    });
+  };
+
+  const expandAllStyles = () => {
+    const allStyles = new Set(augmentedImages.map(img => img.style));
+    setExpandedStyles(allStyles);
+  };
+
+  const collapseAllStyles = () => {
+    setExpandedStyles(new Set());
+  };
+
+  // Function to get filtered and sorted augmented images
+  const getFilteredAugmentedImages = () => {
+    // First apply style filter
+    let filtered = styleFilter === "all" 
+      ? augmentedImages 
+      : augmentedImages.filter(img => img.style === styleFilter);
+    
+    // Then apply sorting
+    return filtered.sort((a, b) => {
+      if (sortOrder === "newest") {
+        return b.file_modified_time - a.file_modified_time;
+      } else if (sortOrder === "oldest") {
+        return a.file_modified_time - b.file_modified_time;
+      } else if (sortOrder === "name") {
+        return a.filename.localeCompare(b.filename);
+      } else if (sortOrder === "style") {
+        return a.style.localeCompare(b.style) || a.filename.localeCompare(b.filename);
+      }
+      return 0;
+    });
+  };
+
+  // Function to group images by style
+  const getGroupedImages = () => {
+    const grouped: Record<string, typeof augmentedImages> = {};
+    
+    getFilteredAugmentedImages().forEach(img => {
+      if (!grouped[img.style]) {
+        grouped[img.style] = [];
+      }
+      grouped[img.style].push(img);
+    });
+    
+    return grouped;
+  };
+
   return (
     <div className="w-full p-4">
       <div className="flex justify-between items-center mb-4">
@@ -1528,39 +1914,344 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           <TabsContent value="results" className="mt-0 h-full">
             <Card className="h-full">
               <CardHeader>
-                <CardTitle>Augmented Images</CardTitle>
+                <CardTitle className="flex justify-between items-center">
+                  <span>Augmented Images</span>
+                  
+                  {/* Add controls for filtered view and management */}
+                  <div className="flex space-x-2">
+                    <Select value={styleFilter} onValueChange={setStyleFilter}>
+                      <SelectTrigger className="w-[120px]">
+                        <SelectValue placeholder="Filter by style" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Styles</SelectItem>
+                        {Array.from(new Set(augmentedImages.map(img => img.style))).map(style => (
+                          <SelectItem key={style} value={style}>{style}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    
+                    <Select value={sortOrder} onValueChange={setSortOrder}>
+                      <SelectTrigger className="w-[120px]">
+                        <SelectValue placeholder="Sort by" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="newest">Newest First</SelectItem>
+                        <SelectItem value="oldest">Oldest First</SelectItem>
+                        <SelectItem value="name">Name</SelectItem>
+                        <SelectItem value="style">Style</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => setGroupByStyle(!groupByStyle)}
+                    >
+                      {groupByStyle ? <GridIcon className="h-4 w-4 mr-1" /> : <ListIcon className="h-4 w-4 mr-1" />}
+                      {groupByStyle ? "Grid View" : "Group View"}
+                    </Button>
+                  </div>
+                </CardTitle>
                 <CardDescription>Results from the diffusion process</CardDescription>
+                
+                {/* Batch operations for selected images */}
+                {selectedAugmentedImages.length > 0 && (
+                  <div className="mt-2 p-2 bg-muted rounded-lg flex items-center justify-between">
+                    <div className="text-sm">
+                      {selectedAugmentedImages.length} image{selectedAugmentedImages.length !== 1 && 's'} selected
+                    </div>
+                    <div className="flex space-x-2">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            disabled={isDownloading}
+                          >
+                            <DownloadIcon className="h-4 w-4 mr-1" />
+                            {isDownloading ? 'Downloading...' : 'Download'}
+                            {isDownloading && downloadProgress > 0 && ` (${downloadProgress}%)`}
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          <DropdownMenuLabel>Download Options</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={downloadSelectedImages}>
+                            <DownloadIcon className="h-4 w-4 mr-2" />
+                            {selectedAugmentedImages.length > 1 ? 'Download as ZIP' : 'Download Image'}
+                          </DropdownMenuItem>
+                          {selectedAugmentedImages.length === 1 && (
+                            <DropdownMenuItem onClick={() => {
+                              const [style, filename] = selectedAugmentedImages[0].split('/');
+                              downloadImage(style, filename, true);
+                            }}>
+                              <FileIcon className="h-4 w-4 mr-2" />
+                              Download with Metadata
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem onClick={() => {
+                            for (const imageId of selectedAugmentedImages) {
+                              const [style, filename] = imageId.split('/');
+                              downloadImage(style, filename);
+                            }
+                          }}>
+                            <DownloadIcon className="h-4 w-4 mr-2" />
+                            Download Individually
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                      <Button 
+                        variant="destructive" 
+                        size="sm" 
+                        onClick={() => setShowDeleteConfirm({ show: true })}
+                        disabled={isDownloading}
+                      >
+                        <TrashIcon className="h-4 w-4 mr-1" />
+                        Delete
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={clearSelection}
+                        disabled={isDownloading}
+                      >
+                        <XIcon className="h-4 w-4 mr-1" />
+                        Clear
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </CardHeader>
               <CardContent>
                 {augmentedImages.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {augmentedImages.map((image, index) => (
-                      <Card key={index} className="overflow-hidden">
-                        <div className="aspect-square relative">
-                          <img 
-                            src={image.image_url} 
-                            alt={`Augmented image ${image.style}`}
-                            className="object-cover w-full h-full"
-                          />
+                  groupByStyle ? (
+                    // Grouped by style view
+                    <div className="space-y-6">
+                      <div className="flex justify-end space-x-2 mb-4">
+                        <Button variant="outline" size="sm" onClick={expandAllStyles}>
+                          <ChevronDownIcon className="h-4 w-4 mr-1" />
+                          Expand All
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={collapseAllStyles}>
+                          <ChevronUpIcon className="h-4 w-4 mr-1" />
+                          Collapse All
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={selectAllFilteredImages}>
+                          <CheckSquareIcon className="h-4 w-4 mr-1" />
+                          Select All
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          onClick={downloadAllAugmentedImages}
+                          disabled={isDownloading || augmentedImages.length === 0}
+                        >
+                          <DownloadIcon className="h-4 w-4 mr-1" />
+                          Download All
+                        </Button>
+                      </div>
+                      
+                      {Object.entries(getGroupedImages()).map(([style, images]) => (
+                        <div key={style} className="border rounded-lg overflow-hidden">
+                          <div 
+                            className="p-3 bg-muted flex justify-between items-center cursor-pointer"
+                            onClick={() => toggleStyleExpansion(style)}
+                          >
+                            <h3 className="font-medium capitalize flex items-center">
+                              {expandedStyles.has(style) ? 
+                                <ChevronDownIcon className="h-4 w-4 mr-1" /> : 
+                                <ChevronRightIcon className="h-4 w-4 mr-1" />
+                              }
+                              {style} <span className="ml-2 text-muted-foreground">({images.length})</span>
+                            </h3>
+                            <Button 
+                              variant="outline" 
+                              size="sm"
+                              onClick={() => downloadImagesByStyle(style)}
+                              disabled={isDownloading}
+                            >
+                              <DownloadIcon className="h-4 w-4 mr-1" />
+                              Download All
+                            </Button>
+                          </div>
+                          
+                          {expandedStyles.has(style) && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 p-4">
+                              {images.map((image) => (
+                                <Card key={`${image.style}/${image.filename}`} className="overflow-hidden">
+                                  <div className="aspect-square relative group">
+                                    <div className="absolute top-2 left-2 z-10">
+                                      <Checkbox 
+                                        checked={selectedAugmentedImages.includes(`${image.style}/${image.filename}`)}
+                                        onCheckedChange={() => toggleAugmentedImageSelection(`${image.style}/${image.filename}`)}
+                                      />
+                                    </div>
+                                    <img 
+                                      src={image.image_url} 
+                                      alt={`${image.style} - ${image.filename}`}
+                                      className="object-cover w-full h-full cursor-pointer"
+                                      onClick={() => setFullScreenImage(image.image_url)}
+                                    />
+                                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                      <Button 
+                                        variant="outline" 
+                                        size="icon"
+                                        className="rounded-full bg-white/20 hover:bg-white/40"
+                                        onClick={() => setFullScreenImage(image.image_url)}
+                                      >
+                                        <MaximizeIcon className="h-4 w-4" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                  <CardFooter className="p-2 flex justify-between">
+                                    <div className="truncate max-w-[120px]">
+                                      <TooltipProvider>
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <span className="text-xs">{image.filename}</span>
+                                          </TooltipTrigger>
+                                          <TooltipContent>
+                                            <p>{image.filename}</p>
+                                          </TooltipContent>
+                                        </Tooltip>
+                                      </TooltipProvider>
+                                    </div>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" size="icon">
+                                          <MoreVerticalIcon className="h-4 w-4" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end">
+                                        <DropdownMenuLabel>Image Options</DropdownMenuLabel>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onClick={() => setFullScreenImage(image.image_url)}>
+                                          <MaximizeIcon className="h-4 w-4 mr-2" />
+                                          View Full Screen
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => downloadImage(image.style, image.filename)}>
+                                          <DownloadIcon className="h-4 w-4 mr-2" />
+                                          Download
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => downloadImage(image.style, image.filename, true)}>
+                                          <FileIcon className="h-4 w-4 mr-2" />
+                                          Download with Metadata
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem 
+                                          onClick={() => setShowDeleteConfirm({ 
+                                            show: true, 
+                                            style: image.style, 
+                                            filename: image.filename 
+                                          })}
+                                          className="text-destructive"
+                                        >
+                                          <TrashIcon className="h-4 w-4 mr-2" />
+                                          Delete
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
+                                  </CardFooter>
+                                </Card>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                        <CardFooter className="p-2 flex justify-between">
-                          <span className="capitalize font-medium">{image.style}</span>
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button variant="ghost" size="icon" onClick={() => window.open(image.image_url)}>
-                                  <Cloud className="h-4 w-4" />
+                      ))}
+                    </div>
+                  ) : (
+                    // Grid view
+                    <div className="space-y-4">
+                      <div className="flex justify-end space-x-2 mb-4">
+                        <Button variant="outline" size="sm" onClick={selectAllFilteredImages}>
+                          <CheckSquareIcon className="h-4 w-4 mr-1" />
+                          Select All
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          onClick={downloadAllAugmentedImages}
+                          disabled={isDownloading || augmentedImages.length === 0}
+                        >
+                          <DownloadIcon className="h-4 w-4 mr-1" />
+                          Download All
+                        </Button>
+                      </div>
+                      
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                        {getFilteredAugmentedImages().map((image) => (
+                          <Card key={`${image.style}/${image.filename}`} className="overflow-hidden">
+                            <div className="aspect-square relative group">
+                              <div className="absolute top-2 left-2 z-10">
+                                <Checkbox 
+                                  checked={selectedAugmentedImages.includes(`${image.style}/${image.filename}`)}
+                                  onCheckedChange={() => toggleAugmentedImageSelection(`${image.style}/${image.filename}`)}
+                                />
+                              </div>
+                              <img 
+                                src={image.image_url} 
+                                alt={`${image.style} - ${image.filename}`}
+                                className="object-cover w-full h-full cursor-pointer"
+                                onClick={() => setFullScreenImage(image.image_url)}
+                              />
+                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                <Button 
+                                  variant="outline" 
+                                  size="icon"
+                                  className="rounded-full bg-white/20 hover:bg-white/40"
+                                  onClick={() => setFullScreenImage(image.image_url)}
+                                >
+                                  <MaximizeIcon className="h-4 w-4" />
                                 </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p>View full size</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        </CardFooter>
-                      </Card>
-                    ))}
-                  </div>
+                              </div>
+                            </div>
+                            <CardFooter className="p-2 flex flex-col space-y-1">
+                              <div className="w-full flex justify-between items-center">
+                                <span className="capitalize font-medium">{image.style}</span>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon">
+                                      <MoreVerticalIcon className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuLabel>Image Options</DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem onClick={() => setFullScreenImage(image.image_url)}>
+                                      <MaximizeIcon className="h-4 w-4 mr-2" />
+                                      View Full Screen
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => downloadImage(image.style, image.filename)}>
+                                      <DownloadIcon className="h-4 w-4 mr-2" />
+                                      Download
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => downloadImage(image.style, image.filename, true)}>
+                                      <FileIcon className="h-4 w-4 mr-2" />
+                                      Download with Metadata
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem 
+                                      onClick={() => setShowDeleteConfirm({ 
+                                        show: true, 
+                                        style: image.style, 
+                                        filename: image.filename 
+                                      })}
+                                      className="text-destructive"
+                                    >
+                                      <TrashIcon className="h-4 w-4 mr-2" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                              <div className="truncate w-full text-xs text-muted-foreground">
+                                {image.filename}
+                              </div>
+                            </CardFooter>
+                          </Card>
+                        ))}
+                      </div>
+                    </div>
+                  )
                 ) : (
                   <div className="text-center py-12">
                     <AlertTriangle className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
@@ -1647,6 +2338,74 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           </TabsContent>
         </div>
       </Tabs>
+
+      {/* Add fullscreen image viewer dialog */}
+      <Dialog open={fullScreenImage !== null} onOpenChange={(open) => !open && setFullScreenImage(null)}>
+        <DialogContent className="max-w-screen-lg w-[90vw] max-h-[90vh]">
+          <DialogHeader>
+            <DialogTitle>Image Preview</DialogTitle>
+            <DialogDescription>
+              View the full-size augmented image
+            </DialogDescription>
+          </DialogHeader>
+          <div className="relative w-full h-full max-h-[70vh] overflow-auto">
+            {fullScreenImage && (
+              <img
+                src={fullScreenImage}
+                alt="Full size preview"
+                className="w-full h-auto"
+              />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation dialog */}
+      <Dialog 
+        open={showDeleteConfirm.show} 
+        onOpenChange={(open) => !open && setShowDeleteConfirm({ show: false })}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm Deletion</DialogTitle>
+            <DialogDescription>
+              {showDeleteConfirm.style && showDeleteConfirm.filename ? 
+                `Are you sure you want to delete ${showDeleteConfirm.filename}?` :
+                `Are you sure you want to delete ${selectedAugmentedImages.length} selected image${selectedAugmentedImages.length !== 1 ? 's' : ''}?`
+              }
+              This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end space-x-2 mt-4">
+            <Button variant="outline" onClick={() => setShowDeleteConfirm({ show: false })}>
+              Cancel
+            </Button>
+            <Button 
+              variant="destructive" 
+              onClick={() => {
+                if (showDeleteConfirm.style && showDeleteConfirm.filename) {
+                  deleteImage(showDeleteConfirm.style, showDeleteConfirm.filename);
+                } else {
+                  deleteSelectedImages();
+                }
+              }}
+            >
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {isDownloading && (
+        <div className="fixed bottom-4 right-4 w-64 bg-background border rounded-lg shadow-lg p-3 z-50">
+          <div className="flex justify-between items-center mb-2">
+            <span className="text-sm font-medium">Downloading</span>
+            <span className="text-xs text-muted-foreground">{downloadProgress}%</span>
+          </div>
+          <Progress value={downloadProgress} max={100} className="h-2" />
+          <p className="text-xs text-muted-foreground mt-1 truncate">{downloadFileName}</p>
+        </div>
+      )}
     </div>
   );
 }
