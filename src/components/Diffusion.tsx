@@ -1647,13 +1647,6 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           </TabsContent>
         </div>
       </Tabs>
-
-      {status && (
-        <div className="mt-4 flex items-center">
-          <div className="text-sm font-medium mr-2">Status:</div>
-          <div className="text-sm">{status}</div>
-        </div>
-      )}
     </div>
   );
 }
