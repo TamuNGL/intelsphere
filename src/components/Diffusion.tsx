@@ -1,10 +1,12 @@
 "use client"
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { AlertCircle, Cloud, AlertTriangle, CloudSnow, Cloudy, Droplets, Paintbrush, Loader2, FileJson, Check, Image as ImageIcon } from "lucide-react";
 import useSettings from '@/hooks/useSettings';
 import useGeojson from '@/hooks/useGeojson';
+import useImages from '@/hooks/useImages';
+import useLocalStorage from '@/hooks/useLocalStorage';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -113,7 +115,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     num_inference_steps: 100,
     batch_size: 1,
     save_control_images: false,
-    geojson_filename: selectedGeojsonFilename,
+    geojson_filename: selectedGeojsonFilename || selectedGeojsonFilename,
     selected_images: [], // Initialize with empty array
     controlnets: [
       {
@@ -173,27 +175,186 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const [originalImageSearchQuery, setOriginalImageSearchQuery] = useState<string>('');
   
   // Add state to track which image type is selected
-  const [imageTypeTab, setImageTypeTab] = useState<'preprocessed' | 'original'>('preprocessed');
+  const [imageTypeTab, setImageTypeTab] = useLocalStorage<'preprocessed' | 'original'>('imageTypeTab', 'preprocessed');
 
-  // Load saved styles from localStorage on component mount
+  // Logs tracking state
+  const [logMessages, setLogMessages] = useState<string[]>([]);
+  const seenLogsRef = useRef<Set<string>>(new Set<string>());
+  
+  // Other state variables
+  const [selectedTab, setSelectedTab] = useLocalStorage<string>("diffusionSelectedTab", "config");
+
+  // Use a ref to track if initial load is complete
+  const initialLoadCompleteRef = useRef<boolean>(false);
+
+  // Set up state for the selected GeoJSON file using useLocalStorage
+  const [selectedGeojsonFile, setSelectedGeojsonFile] = useLocalStorage<string | null>("selectedGeojsonFile", null);
+
+  // Load saved config from localStorage on component mount
   useEffect(() => {
     try {
-      const savedStyles = localStorage.getItem('augmentation_styles');
-      if (savedStyles) {
-        const parsedStyles = JSON.parse(savedStyles);
-        // Merge default styles with saved user styles
-        const defaultStyles = config.augmentation_styles;
-        const mergedStyles = { ...defaultStyles, ...parsedStyles };
-        
+      console.log("Loading configuration from localStorage");
+      
+      // Don't run loading logic more than once
+      if (initialLoadCompleteRef.current) {
+        console.log("Initial load already complete, skipping");
+        return;
+      }
+      
+      // If we have a selectedGeojsonFile in localStorage, use it
+      if (selectedGeojsonFile) {
+        console.log(`Using saved GeoJSON file from localStorage: ${selectedGeojsonFile}`);
         setConfig(prevConfig => ({
           ...prevConfig,
-          augmentation_styles: mergedStyles
+          geojson_filename: selectedGeojsonFile
         }));
+      } else if (selectedGeojsonFilename) {
+        // If no saved file but we have one from props, save it to localStorage
+        console.log(`Saving GeoJSON file from props to localStorage: ${selectedGeojsonFilename}`);
+        setSelectedGeojsonFile(selectedGeojsonFilename);
       }
+      
+      // Load styles
+      const savedStyles = localStorage.getItem('augmentation_styles');
+      if (savedStyles) {
+        console.log("Found saved styles:", savedStyles);
+        
+        try {
+          const parsedStyles = JSON.parse(savedStyles);
+          // Merge default styles with saved user styles while preserving enabled state
+          const defaultStyles = config.augmentation_styles;
+          const mergedStyles = Object.keys(defaultStyles).reduce((acc, styleName) => {
+            if (parsedStyles[styleName]) {
+              acc[styleName] = {
+                ...defaultStyles[styleName],
+                ...parsedStyles[styleName]
+              };
+            } else {
+              acc[styleName] = defaultStyles[styleName];
+            }
+            return acc;
+          }, {} as AugmentationStyles);
+          
+          // Add any additional custom styles
+          Object.keys(parsedStyles).forEach(styleName => {
+            if (!defaultStyles[styleName]) {
+              mergedStyles[styleName] = parsedStyles[styleName];
+            }
+          });
+          
+          console.log("Merged styles:", mergedStyles);
+          
+          setConfig(prevConfig => ({
+            ...prevConfig,
+            augmentation_styles: mergedStyles
+          }));
+        } catch (parseError) {
+          console.error("Error parsing saved styles:", parseError);
+        }
+      } else {
+        console.log("No saved styles found, initializing defaults");
+        
+        // Ensure default styles are enabled/disabled as desired
+        setConfig(prevConfig => {
+          const defaultStyles = {
+            ...prevConfig.augmentation_styles,
+            snow: {
+              ...prevConfig.augmentation_styles.snow,
+              enabled: true
+            },
+            autumn: {
+              ...prevConfig.augmentation_styles.autumn,
+              enabled: false
+            },
+            flooded: {
+              ...prevConfig.augmentation_styles.flooded,
+              enabled: false
+            }
+          };
+          
+          return {
+            ...prevConfig,
+            augmentation_styles: defaultStyles
+          };
+        });
+        
+        // Save these defaults to localStorage
+        localStorage.setItem('augmentation_styles', JSON.stringify(config.augmentation_styles));
+      }
+      
+      // Load general config
+      const savedConfig = localStorage.getItem('diffusion_config');
+      if (savedConfig) {
+        console.log("Found saved config:", savedConfig);
+        
+        try {
+          const parsedConfig = JSON.parse(savedConfig);
+          
+          // Create a merged config that preserves the proper structure
+          setConfig(prevConfig => {
+            const newConfig = {
+              ...prevConfig,
+              seed: parsedConfig.seed ?? prevConfig.seed,
+              base_model_id: parsedConfig.base_model_id ?? prevConfig.base_model_id,
+              target_size: parsedConfig.target_size ?? prevConfig.target_size,
+              strength: parsedConfig.strength ?? prevConfig.strength,
+              guidance_scale: parsedConfig.guidance_scale ?? prevConfig.guidance_scale,
+              num_inference_steps: parsedConfig.num_inference_steps ?? prevConfig.num_inference_steps,
+              batch_size: parsedConfig.batch_size ?? prevConfig.batch_size,
+              save_control_images: parsedConfig.save_control_images ?? prevConfig.save_control_images,
+              geojson_filename: selectedGeojsonFilename || parsedConfig.geojson_filename || null,
+            };
+            
+            // Handle controlnets separately to ensure proper structure
+            if (parsedConfig.controlnets && Array.isArray(parsedConfig.controlnets)) {
+              newConfig.controlnets = parsedConfig.controlnets;
+            }
+            
+            console.log("Merged config:", newConfig);
+            return newConfig;
+          });
+        } catch (parseError) {
+          console.error("Error parsing saved config:", parseError);
+        }
+      } else {
+        console.log("No saved config found");
+      }
+      
+      // Mark initial load as complete
+      initialLoadCompleteRef.current = true;
+      
     } catch (error) {
-      console.error('Error loading styles from localStorage:', error);
+      console.error("Error loading configuration:", error);
+    } finally {
+      initialLoadCompleteRef.current = true;
     }
   }, []);
+
+  // Save config to localStorage when it changes
+  useEffect(() => {
+    try {
+      // Don't save during initial render or if initial load hasn't completed
+      if (!initialLoadCompleteRef.current || Object.keys(config.augmentation_styles).length === 0) {
+        console.log("Skipping save as initial load is not complete or config is empty");
+        return;
+      }
+      
+      console.log("Saving configuration to localStorage");
+      
+      // Save styles
+      const stylesToSave = JSON.stringify(config.augmentation_styles);
+      localStorage.setItem('augmentation_styles', stylesToSave);
+      console.log("Saved styles:", stylesToSave);
+      
+      // Save general config without selected_images
+      const { selected_images, ...configToSave } = config;
+      const configString = JSON.stringify(configToSave);
+      localStorage.setItem('diffusion_config', configString);
+      console.log("Saved config:", configString);
+    } catch (error) {
+      console.error('Error saving configuration to localStorage:', error);
+    }
+  }, [config]);
 
   // Fetch available GeoJSON files only once when the component mounts
   useEffect(() => {
@@ -207,9 +368,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('');
-  const [logMessages, setLogMessages] = useState<string[]>([]);
   const [augmentedImages, setAugmentedImages] = useState<any[]>([]);
-  const [selectedTab, setSelectedTab] = useState('config');
   const [error, setError] = useState<string | null>(null);
   
   // Update selected GeoJSON when prop changes
@@ -222,8 +381,21 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     }
   }, [selectedGeojsonFilename]);
 
+  // Add a useEffect hook to update the config when selectedGeojsonFile changes
+  useEffect(() => {
+    if (selectedGeojsonFile) {
+      console.log(`Updating config with GeoJSON file from localStorage: ${selectedGeojsonFile}`);
+      setConfig(prevConfig => ({
+        ...prevConfig,
+        geojson_filename: selectedGeojsonFile
+      }));
+    }
+  }, [selectedGeojsonFile]);
+
   // Function to update styles configuration
   const updateStyleConfig = (styleName: string, property: string, value: any) => {
+    console.log(`Updating style config: ${styleName}.${property} = `, value);
+    
     setConfig(prevConfig => {
       const updatedStyles = {
         ...prevConfig.augmentation_styles,
@@ -233,14 +405,9 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         }
       };
       
-      // Save to localStorage
-      // Only save custom styles, not default ones
-      const defaultStyleNames = ['snow', 'autumn', 'flooded'];
-      const customStyles = Object.fromEntries(
-        Object.entries(updatedStyles).filter(([name]) => !defaultStyleNames.includes(name))
-      );
-      localStorage.setItem('augmentation_styles', JSON.stringify(customStyles));
+      console.log("Updated styles:", updatedStyles);
       
+      // Return the new config with updated styles
       return {
         ...prevConfig,
         augmentation_styles: updatedStyles
@@ -250,24 +417,37 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Function to rename a style
   const renameStyle = (oldName: string, newName: string) => {
-    if (!newName.trim() || oldName === newName) return;
+    console.log(`Renaming style from ${oldName} to ${newName}`);
+    
+    if (oldName === newName) {
+      console.log("No change in name, skipping");
+      return;
+    }
     
     setConfig(prevConfig => {
-      const updatedStyles = {...prevConfig.augmentation_styles};
-      // Create new style with the new name
-      updatedStyles[newName] = updatedStyles[oldName];
-      // Delete the old style
-      delete updatedStyles[oldName];
-      
-      // Save to localStorage if it's a custom style
-      const defaultStyleNames = ['snow', 'autumn', 'flooded'];
-      if (!defaultStyleNames.includes(oldName)) {
-        const customStyles = Object.fromEntries(
-          Object.entries(updatedStyles).filter(([name]) => !defaultStyleNames.includes(name))
-        );
-        localStorage.setItem('augmentation_styles', JSON.stringify(customStyles));
+      // Skip if the new name already exists
+      if (prevConfig.augmentation_styles[newName]) {
+        console.warn(`Style with name ${newName} already exists, skipping rename`);
+        return prevConfig;
       }
       
+      const { [oldName]: styleToRename, ...otherStyles } = prevConfig.augmentation_styles;
+      
+      // Skip if the style to rename doesn't exist
+      if (!styleToRename) {
+        console.warn(`Style with name ${oldName} doesn't exist, skipping rename`);
+        return prevConfig;
+      }
+      
+      // Create updated styles with the new name
+      const updatedStyles = {
+        ...otherStyles,
+        [newName]: styleToRename
+      } as AugmentationStyles; // Cast to ensure type safety
+      
+      console.log("Updated styles after rename:", updatedStyles);
+      
+      // Return the updated config with proper type
       return {
         ...prevConfig,
         augmentation_styles: updatedStyles
@@ -277,26 +457,30 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Function to remove a style
   const removeStyle = (styleName: string) => {
-    // Don't allow removing default styles (optional)
-    const defaultStyles = ['snow', 'autumn', 'flooded'];
-    if (defaultStyles.includes(styleName)) {
-      setError("Cannot remove default styles");
+    console.log(`Removing style: ${styleName}`);
+    
+    // Don't allow removing default styles
+    const defaultStyleNames = ['snow', 'autumn', 'flooded'];
+    if (defaultStyleNames.includes(styleName)) {
+      console.warn(`Cannot remove default style: ${styleName}`);
       return;
     }
     
     setConfig(prevConfig => {
-      const updatedStyles = {...prevConfig.augmentation_styles};
-      delete updatedStyles[styleName];
+      const { [styleName]: styleToRemove, ...updatedStyles } = prevConfig.augmentation_styles;
       
-      // Update localStorage to remove the style
-      const customStyles = Object.fromEntries(
-        Object.entries(updatedStyles).filter(([name]) => !defaultStyles.includes(name))
-      );
-      localStorage.setItem('augmentation_styles', JSON.stringify(customStyles));
+      // Skip if the style doesn't exist
+      if (!styleToRemove) {
+        console.warn(`Style with name ${styleName} doesn't exist, skipping removal`);
+        return prevConfig;
+      }
       
+      console.log("Updated styles after removal:", updatedStyles);
+      
+      // Return the updated config with proper type
       return {
         ...prevConfig,
-        augmentation_styles: updatedStyles
+        augmentation_styles: updatedStyles as AugmentationStyles // Cast to ensure type safety
       };
     });
   };
@@ -336,10 +520,25 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Handle basic config change
   const handleConfigChange = (property: string, value: any) => {
-    setConfig(prevConfig => ({
-      ...prevConfig,
-      [property]: value
-    }));
+    // Special handling for geojson_filename to ensure it's saved to localStorage
+    if (property === 'geojson_filename') {
+      console.log(`Handling GeoJSON file change: ${value}`);
+      if (value) {
+        handleGeojsonFileSelect(value);
+      } else {
+        setSelectedGeojsonFile(null);
+        setConfig(prevConfig => ({
+          ...prevConfig,
+          geojson_filename: null
+        }));
+      }
+    } else {
+      // Normal handling for other properties
+      setConfig(prevConfig => ({
+        ...prevConfig,
+        [property]: value
+      }));
+    }
   };
 
   // Function to fetch available preprocessed images
@@ -477,29 +676,107 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       setStatus('Initializing...');
       setLogMessages(['Starting diffusion process...']);
       
+      // Reset the seen logs reference
+      seenLogsRef.current = new Set<string>(['Starting diffusion process...']);
+      
       // Send configuration to backend
+      console.log("Sending configuration:", config);
       const response = await axios.post(`${apiBaseUrl}/configure-diffusion/`, config);
-      setLogMessages(prev => [...prev, 'Configuration sent to server.']);
+      
+      // Add message if it's not a duplicate
+      const configSentMsg = 'Configuration sent to server.';
+      if (!seenLogsRef.current.has(configSentMsg)) {
+        seenLogsRef.current.add(configSentMsg);
+        setLogMessages(prev => [...prev, configSentMsg]);
+      }
       
       // Start the diffusion process
       const runResponse = await axios.post(`${apiBaseUrl}/run-diffusion/`);
       setStatus('Processing');
-      setLogMessages(prev => [...prev, 'Diffusion process started.']);
       
-      // Poll for status updates
+      // Add message if it's not a duplicate
+      const processStartedMsg = 'Diffusion process started.';
+      if (!seenLogsRef.current.has(processStartedMsg)) {
+        seenLogsRef.current.add(processStartedMsg);
+        setLogMessages(prev => [...prev, processStartedMsg]);
+      }
+      
+      // Poll for status updates more frequently for more responsive UI
       const statusInterval = setInterval(async () => {
         try {
-          const statusResponse = await axios.get(`${apiBaseUrl}/diffusion-status/`);
-          const { progress: currentProgress, status: currentStatus, message } = statusResponse.data;
+          // Add a timestamp to prevent browser caching the response
+          console.log("Polling for status update...");
+          const timestamp = Date.now();
+          const statusResponse = await axios.get(
+            `${apiBaseUrl}/diffusion-status/?nocache=${timestamp}`,
+            { 
+              timeout: 3000,  // Add timeout to prevent hanging
+              headers: {
+                'Cache-Control': 'no-cache',
+                'Pragma': 'no-cache',
+                'Expires': '0',
+              }
+            }
+          );
+          
+          const { 
+            progress: currentProgress, 
+            status: currentStatus, 
+            message, 
+            logs,
+            timestamp: serverTimestamp 
+          } = statusResponse.data;
+          
+          console.log(`Status update [${timestamp}]: Progress=${currentProgress}, Status=${currentStatus}, Server timestamp=${serverTimestamp}`);
           
           setProgress(currentProgress);
           setStatus(currentStatus);
           
-          if (message && !logMessages.includes(message)) {
+          // Update message if available and not duplicate
+          if (message && message.trim() !== '' && !seenLogsRef.current.has(message)) {
+            console.log(`New status message: ${message}`);
+            seenLogsRef.current.add(message);
             setLogMessages(prev => [...prev, message]);
           }
           
+          // Process logs efficiently if available
+          if (logs && Array.isArray(logs) && logs.length > 0) {
+            console.log(`Received ${logs.length} logs from server`);
+            
+            // Extract just the messages from logs
+            const newMessages: string[] = [];
+            
+            // Process in chronological order to ensure proper sequence
+            for (let i = 0; i < logs.length; i++) {
+              const log = logs[i];
+              if (log && log.message) {
+                const fullMessage = log.message;
+                
+                if (!seenLogsRef.current.has(fullMessage)) {
+                  console.log(`New log: ${fullMessage}`);
+                  seenLogsRef.current.add(fullMessage);
+                  newMessages.push(fullMessage);
+                }
+              }
+            }
+            
+            // Only update state if we have new messages
+            if (newMessages.length > 0) {
+              console.log(`Adding ${newMessages.length} new messages to log display`);
+              setLogMessages(prev => [...prev, ...newMessages]);
+              
+              // Auto-scroll the log container to the bottom
+              setTimeout(() => {
+                const logContainer = document.getElementById('log-container');
+                if (logContainer) {
+                  logContainer.scrollTop = logContainer.scrollHeight;
+                }
+              }, 50);
+            }
+          }
+          
           if (currentStatus === 'Completed' || currentStatus === 'Failed') {
+            console.log(`Process ${currentStatus} - clearing interval`);
             clearInterval(statusInterval);
             if (currentStatus === 'Completed') {
               loadAugmentedImages();
@@ -509,7 +786,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         } catch (error) {
           console.error('Error fetching status:', error);
         }
-      }, 2000);
+      }, 300); // Poll more frequently (every 300ms) for more responsive updates
       
     } catch (error) {
       console.error('Error running diffusion:', error);
@@ -535,46 +812,48 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     loadAugmentedImages();
   }, [apiBaseUrl]);
 
-  // Add a new style with localStorage persistence
+  // Function to add a new style
   const addNewStyle = () => {
-    // Generate the next style number
-    const existingStyles = Object.keys(config.augmentation_styles);
-    const customStyleNumbers = existingStyles
-      .filter(name => name.startsWith('style_'))
-      .map(name => {
-        const num = parseInt(name.replace('style_', ''));
-        return isNaN(num) ? 0 : num;
-      });
+    console.log("Adding new style");
     
-    // Find the next available number (starting from 1)
-    let nextNum = 1;
-    if (customStyleNumbers.length > 0) {
-      nextNum = Math.max(...customStyleNumbers) + 1;
-    }
-    
-    const styleName = `style_${nextNum}`;
+    const newStyleName = `custom_style_${Date.now()}`;
     
     setConfig(prevConfig => {
-      const updatedStyles = {
-        ...prevConfig.augmentation_styles,
-        [styleName]: {
-          prompt: "Satellite image, photo-realistic, detailed",
-          negative_prompt: "low quality, blurry, distorted, noisy",
-          controlnet_conditioning_scale: [0.6, 0.8],
-          enabled: true
-        }
+      // Create a new style based on the snow style
+      const newStyle = {
+        ...prevConfig.augmentation_styles.snow,
+        prompt: "Custom satellite image style, photo-realistic",
+        negative_prompt: "low quality, blurry, distorted",
+        enabled: true
       };
       
-      // Save custom styles to localStorage
-      const defaultStyleNames = ['snow', 'autumn', 'flooded'];
-      const customStyles = Object.fromEntries(
-        Object.entries(updatedStyles).filter(([name]) => !defaultStyleNames.includes(name))
-      );
-      localStorage.setItem('augmentation_styles', JSON.stringify(customStyles));
+      // Create updated styles with the new style
+      const updatedStyles = {
+        ...prevConfig.augmentation_styles,
+        [newStyleName]: newStyle
+      } as AugmentationStyles; // Cast to ensure type safety
       
+      console.log("Updated styles after adding new style:", updatedStyles);
+      
+      // Return the updated config with proper type
       return {
         ...prevConfig,
         augmentation_styles: updatedStyles
+      };
+    });
+  };
+
+  // Modify the logic for selecting a GeoJSON file to use selectedGeojsonFile
+  const handleGeojsonFileSelect = (filename: string) => {
+    console.log(`Selecting GeoJSON file: ${filename}`);
+    setSelectedGeojsonFile(filename);
+    
+    // Update the configuration with the selected GeoJSON file
+    setConfig(prevConfig => {
+      console.log(`Updating config with GeoJSON file: ${filename}`);
+      return {
+        ...prevConfig,
+        geojson_filename: filename
       };
     });
   };
@@ -586,8 +865,17 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         
         <div className="flex items-center space-x-4">
           {isRunning && (
-            <div className="w-32">
+            <div className="min-w-64 flex flex-col">
+              <div className="flex justify-between items-center mb-1">
+                <span className="text-sm font-medium">{status}</span>
+                <span className="text-sm font-medium">{progress}%</span>
+              </div>
               <Progress value={progress} className="h-2" />
+              {logMessages.length > 0 && (
+                <p className="text-xs text-muted-foreground mt-1 truncate max-w-64">
+                  {logMessages[logMessages.length - 1]}
+                </p>
+              )}
             </div>
           )}
           <Button 
@@ -1260,17 +1548,71 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
           <TabsContent value="logs" className="mt-0 h-full">
             <Card className="h-full">
-              <CardHeader>
-                <CardTitle>Process Logs</CardTitle>
-                <CardDescription>View the logs from the diffusion process</CardDescription>
+              <CardHeader className="pb-2">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <CardTitle>Process Logs</CardTitle>
+                    <CardDescription>View the logs from the diffusion process</CardDescription>
+                  </div>
+                  {/* Clear logs button */}
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={() => {
+                      setLogMessages([]);
+                      // Don't clear seenLogsRef during an active process
+                      if (!isRunning) {
+                        // Reset global state for logs in the component
+                        seenLogsRef.current = new Set<string>();
+                      }
+                    }}
+                    disabled={logMessages.length === 0}
+                  >
+                    Clear Logs
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
-                <div className="bg-muted p-4 rounded-lg h-[400px] overflow-y-auto font-mono text-sm">
-                  {logMessages.length > 0 ? logMessages.map((message, index) => (
-                    <div key={index} className="pb-1">
-                      <span className="text-muted-foreground">[{new Date().toLocaleTimeString()}]</span> {message}
-                    </div>
-                  )) : (
+                <div 
+                  id="log-container"
+                  className="bg-muted p-4 rounded-lg h-[400px] overflow-y-auto font-mono text-sm"
+                >
+                  {logMessages.length > 0 ? logMessages.map((message, index) => {
+                    // Detect if this is a progress message
+                    const isProgress = message.includes('progress:') || message.includes('Progress:');
+                    const isError = message.startsWith('Error:');
+                    const isSuccess = message.includes('Successfully');
+                    
+                    // Extract percentage from progress messages for styling
+                    let progressPercent = null;
+                    if (isProgress) {
+                      const match = message.match(/(\d+)%/);
+                      if (match) progressPercent = parseInt(match[1]);
+                    }
+                    
+                    return (
+                      <div 
+                        key={index} 
+                        className={`pb-1 ${isError ? 'text-red-500' : ''} ${isSuccess ? 'text-green-500' : ''}`}
+                      >
+                        <span className="text-muted-foreground">[{new Date(Date.now() - (logMessages.length - index) * 1000).toLocaleTimeString()}]</span>{' '}
+                        {isProgress && progressPercent !== null ? (
+                          <span>
+                            {message.split(':')[0]}: 
+                            <div className="inline-block w-24 h-4 bg-slate-700 rounded mx-2 overflow-hidden">
+                              <div 
+                                className="h-full bg-blue-500" 
+                                style={{width: `${progressPercent}%`}}
+                              />
+                            </div>
+                            {progressPercent}%
+                          </span>
+                        ) : (
+                          <span>{message}</span>
+                        )}
+                      </div>
+                    );
+                  }) : (
                     <div className="text-muted-foreground">No logs yet. Run the diffusion process to see logs here.</div>
                   )}
                 </div>
@@ -1293,26 +1635,29 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 // Add this component for renaming styles
 // Add this component after the main Diffusion component
 function RenameStyleForm({ styleName, onRename }: { styleName: string, onRename: (newName: string) => void }) {
-  const [newName, setNewName] = useState(styleName);
+  const [renameNewName, setRenameNewName] = useState<string>("");
   
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleRenameSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onRename(newName);
+    if (renameNewName.trim() !== "") {
+      onRename(renameNewName);
+      setRenameNewName("");
+    }
   };
   
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleRenameSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="new-style-name">Style Name</Label>
         <Input 
           id="new-style-name"
-          value={newName} 
-          onChange={(e) => setNewName(e.target.value)}
+          value={renameNewName} 
+          onChange={(e) => setRenameNewName(e.target.value)}
           placeholder="Enter new style name" 
         />
       </div>
       <DialogFooter>
-        <Button type="submit" disabled={!newName.trim() || newName === styleName}>
+        <Button type="submit" disabled={!renameNewName.trim() || renameNewName === styleName}>
           Save Changes
         </Button>
       </DialogFooter>
