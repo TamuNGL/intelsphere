@@ -947,12 +947,65 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     }
   };
 
-  // Replace the existing download functions with improved versions
-  const downloadImage = async (style: string, filename: string, withMetadata: boolean = false) => {
-    try {
-      setIsDownloading(true);
-      setDownloadFileName(filename);
+  // Add this new function to handle sequential downloads
+  const downloadImagesSequentially = async (imageIds: string[], withMetadata: boolean = false) => {
+    if (imageIds.length === 0) {
+      return;
+    }
+
+    setIsDownloading(true);
+    setLogMessages(prev => [...prev, `Starting download of ${imageIds.length} images...`]);
+    
+    // Display progress in the UI
+    setDownloadFileName(`Downloading 1 of ${imageIds.length}`);
+    
+    // Keep track of success and failure counts
+    let successCount = 0;
+    let failureCount = 0;
+    
+    for (let i = 0; i < imageIds.length; i++) {
+      try {
+        // Update progress in UI
+        setDownloadFileName(`Downloading ${i + 1} of ${imageIds.length}`);
+        setDownloadProgress(Math.round((i / imageIds.length) * 100));
+        
+        const [style, filename] = imageIds[i].split('/');
+        
+        // Wait a short time between downloads to prevent browser throttling
+        if (i > 0) {
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+        
+        // Download the image
+        await downloadImage(style, filename, withMetadata, false); // Pass false for updateUI to prevent UI conflicts
+        successCount++;
+      } catch (error) {
+        console.error(`Error downloading image ${imageIds[i]}:`, error);
+        failureCount++;
+      }
+    }
+    
+    // Show final status
+    setDownloadProgress(100);
+    setDownloadFileName(`Completed: ${successCount} succeeded, ${failureCount} failed`);
+    setLogMessages(prev => [...prev, `Completed downloading ${successCount} images, ${failureCount} failed.`]);
+    
+    // Reset UI after a delay
+    setTimeout(() => {
+      setIsDownloading(false);
       setDownloadProgress(0);
+      setDownloadFileName("");
+    }, 3000);
+  };
+
+  // Modify the downloadImage function to accept an updateUI parameter
+  const downloadImage = async (style: string, filename: string, withMetadata: boolean = false, updateUI: boolean = true) => {
+    try {
+      if (updateUI) {
+        setIsDownloading(true);
+        setDownloadFileName(filename);
+        setDownloadProgress(0);
+      }
       
       let url: string;
       if (withMetadata) {
@@ -994,7 +1047,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         chunks.push(value);
         downloadedSize += value.length;
         
-        if (totalSize > 0) {
+        if (totalSize > 0 && updateUI) {
           setDownloadProgress(Math.round((downloadedSize / totalSize) * 100));
         }
       }
@@ -1020,18 +1073,26 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       document.body.removeChild(link);
       URL.revokeObjectURL(url2);
       
-      setLogMessages(prev => [...prev, `Downloaded ${filename}${withMetadata ? ' with metadata' : ''} successfully.`]);
-      setIsDownloading(false);
-      setDownloadProgress(100);
-      setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
+      if (updateUI) {
+        setLogMessages(prev => [...prev, `Downloaded ${filename}${withMetadata ? ' with metadata' : ''} successfully.`]);
+        setIsDownloading(false);
+        setDownloadProgress(100);
+        setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
+      }
+      
+      return true; // Signal success
     } catch (error) {
       console.error('Error downloading image:', error);
-      setError(`Failed to download image: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      setIsDownloading(false);
-      setDownloadProgress(0);
+      if (updateUI) {
+        setError(`Failed to download image: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        setIsDownloading(false);
+        setDownloadProgress(0);
+      }
+      throw error; // Re-throw to let the caller handle it
     }
   };
 
+  // Update the downloadSelectedImages function to use our new sequential download mechanism if needed
   const downloadSelectedImages = async () => {
     if (selectedAugmentedImages.length === 0) {
       setError('No images selected for download.');
@@ -1094,10 +1155,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       // Fallback to individual downloads if ZIP fails
       const shouldFallback = confirm('ZIP download failed. Would you like to download images individually instead?');
       if (shouldFallback) {
-        for (const imageId of selectedAugmentedImages) {
-          const [style, filename] = imageId.split('/');
-          await downloadImage(style, filename);
-        }
+        await downloadImagesSequentially(selectedAugmentedImages);
       }
     }
   };
@@ -1990,12 +2048,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                               Download with Metadata
                             </DropdownMenuItem>
                           )}
-                          <DropdownMenuItem onClick={() => {
-                            for (const imageId of selectedAugmentedImages) {
-                              const [style, filename] = imageId.split('/');
-                              downloadImage(style, filename);
-                            }
-                          }}>
+                          <DropdownMenuItem onClick={() => downloadImagesSequentially(selectedAugmentedImages)}>
                             <DownloadIcon className="h-4 w-4 mr-2" />
                             Download Individually
                           </DropdownMenuItem>
