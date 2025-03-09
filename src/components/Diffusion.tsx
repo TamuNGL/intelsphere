@@ -2348,8 +2348,11 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                   className="bg-muted p-4 rounded-lg h-[400px] overflow-y-auto font-mono text-sm"
                 >
                   {logMessages.length > 0 ? logMessages.map((message, index) => {
-                    // Detect if this is a progress message
-                    const isProgress = message.includes('progress:') || message.includes('Progress:');
+                    // Detect if this is a progress message - expanding the detection patterns
+                    const isProgress = message.includes('progress:') || 
+                                      message.includes('Progress:') || 
+                                      message.includes('Diffusion in progress') ||
+                                      (message.includes('%') && message.match(/\d+%/));
                     const isError = message.startsWith('Error:');
                     const isSuccess = message.includes('Successfully');
                     
