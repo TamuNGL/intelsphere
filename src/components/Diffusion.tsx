@@ -190,6 +190,9 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   // Set up state for the selected GeoJSON file using useLocalStorage
   const [selectedGeojsonFile, setSelectedGeojsonFile] = useLocalStorage<string | null>("selectedGeojsonFile", null);
 
+  // Use useLocalStorage for the overwrite toggle to persist across refreshes
+  const [overwrite, setOverwrite] = useLocalStorage<boolean>("diffusionOverwrite", false);
+
   // Load saved config from localStorage on component mount
   useEffect(() => {
     try {
@@ -691,7 +694,9 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       }
       
       // Start the diffusion process
-      const runResponse = await axios.post(`${apiBaseUrl}/run-diffusion/`);
+      const runResponse = await axios.post(`${apiBaseUrl}/run-diffusion/`, {
+        force: overwrite
+      });
       setStatus('Processing');
       
       // Add message if it's not a duplicate
@@ -1065,13 +1070,34 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                     <p className="text-sm text-muted-foreground">More steps = higher quality but slower</p>
                   </div>
 
-                  <div className="flex items-center space-x-2 pt-4">
-                    <Switch 
-                      checked={config.save_control_images}
-                      onCheckedChange={(value) => handleConfigChange('save_control_images', value)}
-                      id="save-control-images"
-                    />
-                    <Label htmlFor="save-control-images">Save Control Images</Label>
+                  <div className="space-y-2">
+                    <Label htmlFor="save-control-images">Save Control Images:</Label>
+                    <div className="flex items-center h-10">
+                      <Switch 
+                        id="save-control-images" 
+                        checked={config.save_control_images}
+                        onCheckedChange={(checked) => handleConfigChange('save_control_images', checked)}
+                      />
+                      <Label htmlFor="save-control-images" className="ml-2">
+                        {config.save_control_images ? 'Yes' : 'No'}
+                      </Label>
+                    </div>
+                    <p className="text-sm text-muted-foreground">Save control images for debugging</p>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label htmlFor="overwrite">Overwrite:</Label>
+                    <div className="flex items-center h-10">
+                      <Switch 
+                        id="overwrite" 
+                        checked={overwrite}
+                        onCheckedChange={(checked) => setOverwrite(checked)}
+                      />
+                      <Label htmlFor="overwrite" className="ml-2">
+                        {overwrite ? 'Yes' : 'No'}
+                      </Label>
+                    </div>
+                    <p className="text-sm text-muted-foreground">Overwrite existing images</p>
                   </div>
                 </div>
               </CardContent>
