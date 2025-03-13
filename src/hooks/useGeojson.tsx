@@ -1,10 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import useSettings from "./useSettings";
+import { UploadedImage } from './usePreprocessedImages';
+
+// Interface for GeoJSON files
+export interface GeojsonFile {
+  filename: string;
+  file_size: number;
+  file_modified_time: number;
+  [key: string]: any; // Add index signature to allow string indexing
+}
 
 export default function useGeojson() {
   const [geojsonUploadProgress, setGeojsonUploadProgress] = useState<number>(0);
-  const [geojsonFiles, setGeojsonFiles] = useState<any[]>([]);
+  const [geojsonFiles, setGeojsonFiles] = useState<GeojsonFile[]>([]);
   const [totalGeojsonFiles, setTotalGeojsonFiles] = useState<number>(0);
   const [currentGeojsonPage, setCurrentGeojsonPage] = useState<number>(1);
   const [geojsonSearchQuery, setGeojsonSearchQuery] = useState<string>('');
@@ -12,6 +21,8 @@ export default function useGeojson() {
   const [selectedGeojsonFilename, setSelectedGeojsonFilename] = useState<string | null>(null);
   const [geojsonFilesList, setGeojsonFilesList] = useState<string[]>([]);
   const [isLoadingGeojsonFiles, setIsLoadingGeojsonFiles] = useState<boolean>(false);
+  const [sortField, setSortField] = useState<string>("filename");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
 
   const { apiBaseUrl, pageSize } = useSettings();
   // Add refs to keep track of current values for event handlers
@@ -24,14 +35,45 @@ export default function useGeojson() {
     pageSizeRef.current = pageSize;
   }, [apiBaseUrl, pageSize]);
 
+  // Sorting function
+  const sortFiles = useCallback((files: GeojsonFile[], field: string, direction: "asc" | "desc") => {
+    setSortField(field);
+    setSortDirection(direction);
+    
+    return [...files].sort((a, b) => {
+      const valueA = a[field];
+      const valueB = b[field];
+      
+      if (direction === "asc") {
+        return valueA > valueB ? 1 : -1;
+      } else {
+        return valueA < valueB ? 1 : -1;
+      }
+    });
+  }, []);
+
+  // Handle sorting changes
+  const handleSortChange = useCallback((field: string, direction?: "asc" | "desc") => {
+    const newDirection = direction || (field === sortField 
+      ? (sortDirection === "asc" ? "desc" : "asc") 
+      : "asc");
+    
+    setSortField(field);
+    setSortDirection(newDirection);
+    setGeojsonFiles(prev => sortFiles(prev, field, newDirection));
+  }, [geojsonFiles, sortField, sortDirection, sortFiles]);
+
   const fetchUploadedGeojsonFiles = useCallback(async (page = 1) => {
     try {
+      setIsLoadingGeojsonFiles(true);
       // Always use the most current values from refs
       const response = await axios.get(`${apiUrlRef.current}/uploaded-geojson/`, {
         params: { page, page_size: pageSizeRef.current, search: geojsonSearchQuery },
       });
       const { files, total } = response.data;
-      setGeojsonFiles(files);
+      // Apply sorting
+      const sortedFiles = sortFiles(files, sortField, sortDirection);
+      setGeojsonFiles(sortedFiles);
       setTotalGeojsonFiles(total);
       setCurrentGeojsonPage(page);
       if (!selectedGeojsonFilename && files.length > 0) {
@@ -40,8 +82,10 @@ export default function useGeojson() {
     } catch (error) {
       setGeojsonErrorMessage('Failed to load GeoJSON files.');
       console.error(error);
+    } finally {
+      setIsLoadingGeojsonFiles(false);
     }
-  }, [geojsonSearchQuery, selectedGeojsonFilename]);
+  }, [geojsonSearchQuery, selectedGeojsonFilename, sortField, sortDirection, sortFiles]);
 
   // Only re-fetch when these dependencies change - not on every render
   useEffect(() => {
@@ -123,7 +167,9 @@ export default function useGeojson() {
         params: { page: currentGeojsonPage, page_size: pageSizeRef.current, search: geojsonSearchQuery },
       });
       const { files, total } = response.data;
-      setGeojsonFiles(files);
+      // Apply sorting to the new list
+      const sortedFiles = sortFiles(files, sortField, sortDirection);
+      setGeojsonFiles(sortedFiles);
       setTotalGeojsonFiles(total);
 
       if (selectedGeojsonFilename === filename) {
@@ -209,5 +255,10 @@ export default function useGeojson() {
     fetchGeojsonFilesList,
     isLoadingGeojsonFiles,
     pageSize, // Make sure to expose pageSize in the return object for the component
+    // Export sorting related properties and functions
+    sortField,
+    sortDirection,
+    handleSortChange,
+    sortFiles
   };
 }
