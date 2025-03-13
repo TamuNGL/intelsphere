@@ -418,6 +418,19 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('');
+  const [processingStage, setProcessingStage] = useState('');
+  const [currentStep, setCurrentStep] = useState(0);
+  const [totalSteps, setTotalSteps] = useState(0);
+  const [currentImage, setCurrentImage] = useState('');
+  const [currentStyle, setCurrentStyle] = useState('');
+  const [stepProgress, setStepProgress] = useState(0);
+  // Add new state variables to track progress across all images and styles
+  const [currentStyleIndex, setCurrentStyleIndex] = useState(0);
+  const [totalStylesCount, setTotalStylesCount] = useState(0);
+  const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [totalImagesCount, setTotalImagesCount] = useState(0);
+  const [totalTasksCompleted, setTotalTasksCompleted] = useState(0);
+  const [totalTasks, setTotalTasks] = useState(0);
   const [augmentedImages, setAugmentedImages] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   
@@ -722,8 +735,32 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     try {
       setIsRunning(true);
       setError(null);
+      // Explicitly reset progress to 0 when starting
       setProgress(0);
       setStatus('Initializing...');
+      setProcessingStage('Configuration');
+      setCurrentStep(0);
+      setTotalSteps(0);
+      setCurrentImage('');
+      setCurrentStyle('');
+      setStepProgress(0);
+      // Reset multi-image/style tracking variables
+      setCurrentStyleIndex(0);
+      setTotalStylesCount(0);
+      setCurrentImageIndex(0);
+      setTotalImagesCount(0);
+      setTotalTasksCompleted(0);
+      setTotalTasks(0);
+      
+      // Calculate total tasks based on selected images and enabled styles
+      const selectedImagesCount = config.selected_images.length;
+      const enabledStylesCount = Object.values(config.augmentation_styles)
+        .filter(style => style.enabled).length;
+      const calculatedTotalTasks = selectedImagesCount * enabledStylesCount;
+      setTotalTasks(calculatedTotalTasks);
+      setTotalImagesCount(selectedImagesCount);
+      setTotalStylesCount(enabledStylesCount);
+      
       setLogMessages(['Starting diffusion process...']);
       
       // Reset the seen logs reference
@@ -745,6 +782,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         force: overwrite
       });
       setStatus('Processing');
+      setProcessingStage('Initializing models');
       
       // Add message if it's not a duplicate
       const processStartedMsg = 'Diffusion process started.';
@@ -757,7 +795,6 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       const statusInterval = setInterval(async () => {
         try {
           // Add a timestamp to prevent browser caching the response
-          console.log("Polling for status update...");
           const timestamp = Date.now();
           const statusResponse = await axios.get(
             `${apiBaseUrl}/diffusion-status/?nocache=${timestamp}`,
@@ -772,50 +809,141 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           );
           
           const { 
-            progress: currentProgress, 
-            status: currentStatus, 
+            progress: backendProgress, 
+            status: backendStatus, 
             message, 
             logs,
             timestamp: serverTimestamp 
           } = statusResponse.data;
           
-          console.log(`Status update [${timestamp}]: Progress=${currentProgress}, Status=${currentStatus}, Server timestamp=${serverTimestamp}`);
+          console.log(`Status update: Progress=${backendProgress}, Status=${backendStatus}, Message=${message}`);
           
-          setProgress(currentProgress);
-          setStatus(currentStatus);
+          // Use the backend progress directly if available
+          if (typeof backendProgress === 'number' && !isNaN(backendProgress)) {
+            console.log(`Setting progress to ${backendProgress}% from backend`);
+            setProgress(backendProgress);
+          } else {
+            console.log(`Backend progress not available: ${backendProgress}`);
+          }
+
+          // Update status
+          setStatus(backendStatus);
           
-          // Update message if available and not duplicate
-          if (message && message.trim() !== '' && !seenLogsRef.current.has(message)) {
-            console.log(`New status message: ${message}`);
-            seenLogsRef.current.add(message);
-            setLogMessages(prev => [...prev, message]);
+          // Parse additional context from message if available
+          if (message) {
+            // Extract current image name if present
+            const imageMatch = message.match(/Image:\s*([^\s,]+)/i);
+            if (imageMatch && imageMatch[1]) {
+              setCurrentImage(imageMatch[1]);
+            }
+            
+            // Extract current style if present
+            const styleMatch = message.match(/Style:\s*['"]?([^\s,'"]+)['"]?/i);
+            if (styleMatch && styleMatch[1]) {
+              setCurrentStyle(styleMatch[1]);
+            }
+            
+            // Extract step progress if present (improved pattern to capture decimal percentages)
+            const stepMatch = message.match(/\[(\d+(?:\.\d+)?)%\]/);
+            if (stepMatch && stepMatch[1]) {
+              const progress = parseFloat(stepMatch[1]);
+              setStepProgress(progress);
+            }
+            
+            // Extract style index and total styles
+            const styleIdxMatch = message.match(/Processing style: .+ - (\d+)\/(\d+)/i);
+            if (styleIdxMatch && styleIdxMatch[1] && styleIdxMatch[2]) {
+              setCurrentStyleIndex(parseInt(styleIdxMatch[1]));
+              setTotalStylesCount(parseInt(styleIdxMatch[2]));
+            }
+            
+            // Extract image index and total images
+            const imageIdxMatch = message.match(/Processing image \[(\d+)\/(\d+)\]/i);
+            if (imageIdxMatch && imageIdxMatch[1] && imageIdxMatch[2]) {
+              setCurrentImageIndex(parseInt(imageIdxMatch[1]));
+              setTotalImagesCount(parseInt(imageIdxMatch[2]));
+            }
+            
+            // Try to determine processing stage
+            if (message.includes("Loading model")) {
+              setProcessingStage("Loading models");
+            } else if (message.includes("Generating control image")) {
+              setProcessingStage("Generating control images");
+            } else if (message.includes("Diffusion in progress")) {
+              setProcessingStage("Running diffusion");
+            } else if (message.includes("SUCCESSFULLY COMPLETED DIFFUSION")) {
+              setProcessingStage("Saving results");
+              // Increment completed tasks when a diffusion completes
+              setTotalTasksCompleted(prev => prev + 1);
+            }
           }
           
           // Process logs efficiently if available
           if (logs && Array.isArray(logs) && logs.length > 0) {
-            console.log(`Received ${logs.length} logs from server`);
+            const newLogMessages: string[] = [];
             
-            // Extract just the messages from logs
-            const newMessages: string[] = [];
-            
-            // Process in chronological order to ensure proper sequence
             for (let i = 0; i < logs.length; i++) {
               const log = logs[i];
-              if (log && log.message) {
-                const fullMessage = log.message;
-                
-                if (!seenLogsRef.current.has(fullMessage)) {
-                  console.log(`New log: ${fullMessage}`);
-                  seenLogsRef.current.add(fullMessage);
-                  newMessages.push(fullMessage);
-                }
+              
+              // Skip if we've already processed this log
+              if (!log || !log.message || seenLogsRef.current.has(log.message)) {
+                continue;
+              }
+              
+              // Add to seen logs
+              seenLogsRef.current.add(log.message);
+              
+              // Add to new messages
+              newLogMessages.push(log.message);
+              
+              // Also extract useful information from the log message
+              const fullMessage = log.message;
+              
+              // Extract step progress if present
+              const stepProgressMatch = fullMessage.match(/\[(\d+(?:\.\d+)?)%\]/);
+              if (stepProgressMatch && stepProgressMatch[1]) {
+                const progress = parseFloat(stepProgressMatch[1]);
+                setStepProgress(progress);
+              }
+              
+              // Extract style index and total styles
+              const styleMatch = fullMessage.match(/Processing style: .+ - (\d+)\/(\d+)/i);
+              if (styleMatch && styleMatch[1] && styleMatch[2]) {
+                setCurrentStyleIndex(parseInt(styleMatch[1]));
+                setTotalStylesCount(parseInt(styleMatch[2]));
+              }
+              
+              // Extract image index and total images
+              const imageIdxMatch = fullMessage.match(/Processing image \[(\d+)\/(\d+)\]/i);
+              if (imageIdxMatch && imageIdxMatch[1] && imageIdxMatch[2]) {
+                setCurrentImageIndex(parseInt(imageIdxMatch[1]));
+                setTotalImagesCount(parseInt(imageIdxMatch[2]));
+              }
+              
+              // Track completed tasks
+              if (fullMessage.includes("SUCCESSFULLY COMPLETED DIFFUSION")) {
+                setTotalTasksCompleted(prev => prev + 1);
+                // Log the updated completion for debugging
+                const updatedCompleted = totalTasksCompleted + 1;
+                console.log(`Task completed! Total completed: ${updatedCompleted}/${totalTasks}`);
+              }
+              
+              // Try to determine processing stage from logs
+              if (fullMessage.includes("Loading models")) {
+                setProcessingStage("Loading models");
+              } else if (fullMessage.includes("Generating control")) {
+                setProcessingStage("Generating control images");
+              } else if (fullMessage.includes("Running diffusion")) {
+                setProcessingStage("Running diffusion");
+              } else if (fullMessage.includes("SUCCESSFULLY COMPLETED")) {
+                setProcessingStage("Saving results");
               }
             }
             
             // Only update state if we have new messages
-            if (newMessages.length > 0) {
-              console.log(`Adding ${newMessages.length} new messages to log display`);
-              setLogMessages(prev => [...prev, ...newMessages]);
+            if (newLogMessages.length > 0) {
+              console.log(`Adding ${newLogMessages.length} new messages to log display`);
+              setLogMessages(prev => [...prev, ...newLogMessages]);
               
               // Auto-scroll the log container to the bottom
               setTimeout(() => {
@@ -827,10 +955,72 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
             }
           }
           
-          if (currentStatus === 'Completed' || currentStatus === 'Failed') {
-            console.log(`Process ${currentStatus} - clearing interval`);
+          // If backend progress isn't available, calculate a more accurate progress based on completed tasks
+          if (typeof backendProgress !== 'number' || isNaN(backendProgress)) {
+            // Calculate the progress based on completed tasks and current image's diffusion progress
+            if (totalTasks > 0) {
+              // For 2 images and 2 styles (total 4 tasks), each task represents 25% of the total progress
+              // If the first task is at 20% progress, the overall progress should be 5% (20% of 25%)
+              
+              // Calculate which task we're on (0-indexed)
+              // Ensure correct indexing - these should be 0-based for calculations
+              const currentImageIdx = currentImageIndex > 0 ? currentImageIndex - 1 : 0;
+              const currentStyleIdx = currentStyleIndex > 0 ? currentStyleIndex - 1 : 0;
+              
+              // Calculate the current task index (0-indexed)
+              const currentTaskIndex = (currentImageIdx * totalStylesCount) + currentStyleIdx;
+              
+              // Each task represents (1/totalTasks) of the total progress
+              // The weight of each task is (100 / totalTasks) percent
+              const taskWeight = 100.0 / totalTasks;
+              
+              // The progress contribution of the current task is (task_progress * task_weight / 100)
+              const currentTaskContribution = (stepProgress * taskWeight) / 100.0;
+              
+              // The progress contribution of completed tasks - use our totalTasksCompleted counter directly
+              // Important: don't use currentTaskIndex to calculate completed tasks - it can lead to incorrect counting
+              // We simply use the explicit counter that's incremented when tasks are completed
+              const completedTasksContribution = totalTasksCompleted * taskWeight;
+              
+              // Total progress is the sum of these two contributions
+              let totalProgressValue = completedTasksContribution + currentTaskContribution;
+              
+              // Cap at 100% if all tasks are complete
+              if (totalTasksCompleted >= totalTasks) {
+                totalProgressValue = 100;
+              }
+              
+              // Ensure progress doesn't exceed 100% or show 100% prematurely
+              const finalProgress = backendStatus === 'Completed' 
+                ? 100 
+                : Math.min(Math.round(totalProgressValue), 99);
+                
+              // Set the progress
+              setProgress(finalProgress);
+              
+              // Log detailed progress info for debugging
+              console.log(`Progress calculation - ` +
+                `Task: ${currentTaskIndex+1}/${totalTasks}, ` +
+                `Image: ${currentImageIndex}/${totalImagesCount}, ` +
+                `Style: ${currentStyleIndex}/${totalStylesCount}, ` +
+                `Task progress: ${stepProgress}%, Task weight: ${taskWeight.toFixed(1)}%, ` +
+                `Task contribution: ${currentTaskContribution.toFixed(1)}%, ` +
+                `Completed tasks: ${totalTasksCompleted}, Completed contribution: ${completedTasksContribution.toFixed(1)}%, ` +
+                `Overall: ${finalProgress}%`);
+            }
+          }
+          
+          // When the process completes, ensure progress is 100%
+          if (backendStatus === 'Completed') {
+            setProgress(100);
+          }
+          
+          if (backendStatus === 'Completed' || backendStatus === 'Failed') {
+            console.log(`Process ${backendStatus} - clearing interval`);
             clearInterval(statusInterval);
-            if (currentStatus === 'Completed') {
+            if (backendStatus === 'Completed') {
+              // Set progress to 100% only when truly complete
+              setProgress(100);
               loadAugmentedImages();
             }
             setIsRunning(false);
@@ -1314,17 +1504,85 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         
         <div className="flex items-center space-x-4">
           {isRunning && (
-            <div className="min-w-64 flex flex-col">
+            <div className="min-w-80 flex flex-col">
               <div className="flex justify-between items-center mb-1">
                 <span className="text-sm font-medium">{status}</span>
                 <span className="text-sm font-medium">{progress}%</span>
               </div>
-              <Progress value={progress} className="h-2" />
-              {logMessages.length > 0 && (
-                <p className="text-xs text-muted-foreground mt-1 truncate max-w-64">
-                  {logMessages[logMessages.length - 1]}
-                </p>
-              )}
+              
+              {/* Main progress bar with gradient effect */}
+              <div className="relative w-full h-4 bg-secondary rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-white transition-all"
+                  style={{ width: `${progress}%` }}
+                />
+                
+                {/* Step markers */}
+                {totalSteps > 0 && Array.from({ length: totalSteps }).map((_, i) => (
+                  <div 
+                    key={i}
+                    className={`absolute w-1 h-4 top-0 ${i < currentStep ? 'bg-white/20' : 'bg-white/10'}`}
+                    style={{ left: `${(i / totalSteps) * 100}%` }}
+                  />
+                ))}
+                
+                {/* Pulse animation at current position */}
+                {isRunning && (
+                  <div 
+                    className="absolute h-full w-2 bg-white/20 animate-pulse"
+                    style={{ left: `${progress}%`, transform: 'translateX(-50%)' }}
+                  />
+                )}
+              </div>
+              
+              {/* Detail information */}
+              <div className="grid grid-cols-2 gap-1 mt-1 text-xs text-muted-foreground">
+                <div className="flex items-center">
+                  <span className="font-medium mr-1">Stage:</span> 
+                  {processingStage}
+                </div>
+                
+                <div className="flex items-center justify-end">
+                  {totalTasks > 0 && (
+                    <span>
+                      Task: {currentImageIndex > 0 && currentStyleIndex > 0 ? 
+                        (((currentImageIndex-1) * totalStylesCount) + currentStyleIndex) : 
+                        (totalTasksCompleted + 1)}/{totalTasks}
+                      {" "}({Math.round(100/totalTasks)}% each)
+                    </span>
+                  )}
+                </div>
+                
+                {currentImage && (
+                  <div className="flex items-center truncate">
+                    <span className="font-medium mr-1">Image:</span>
+                    <span className="truncate">{currentImageIndex > 0 ? `${currentImageIndex}/${totalImagesCount} - ` : ''}{currentImage}</span>
+                  </div>
+                )}
+                
+                {currentStyle && (
+                  <div className="flex items-center justify-end truncate">
+                    <span className="font-medium mr-1">Style:</span>
+                    <span className="truncate">{currentStyleIndex > 0 ? `${currentStyleIndex}/${totalStylesCount} - ` : ''}{currentStyle}</span>
+                    {stepProgress > 0 && (
+                      <span className="ml-1">({stepProgress.toFixed(1)}%)</span>
+                    )}
+                  </div>
+                )}
+                
+                {/* Add an overall progress row for clarity */}
+                <div className="col-span-2 flex justify-between items-center text-sm font-medium">
+                  <span>Overall progress:</span>
+                  <span>{progress}%</span>
+                </div>
+                
+                {/* Current message */}
+                {logMessages.length > 0 && (
+                  <div className="col-span-2 truncate">
+                    {logMessages[logMessages.length - 1]}
+                  </div>
+                )}
+              </div>
             </div>
           )}
           <Button 
@@ -2374,7 +2632,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                             {message.split(':')[0]}: 
                             <div className="inline-block w-24 h-4 bg-slate-700 rounded mx-2 overflow-hidden">
                               <div 
-                                className="h-full bg-blue-500" 
+                                className="h-full bg-white" 
                                 style={{width: `${progressPercent}%`}}
                               />
                             </div>
