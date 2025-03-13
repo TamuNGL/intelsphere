@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Table, TableHeader, TableBody, TableCell, TableRow, TableHead } from '@/components/ui/table';
@@ -22,11 +22,23 @@ import {
 import {
     Download,
     Trash,
+    Upload,
+    Loader2,
+    SortAsc,
+    SortDesc,
+    Image as ImageIcon,
+    CheckSquare,
+    Square,
 } from "lucide-react"
 import { Progress } from '@/components/ui/progress';
 import { formatFileSize, formatDate } from '../utils/formatUtils';
 import useImages from '../hooks/useImages';
 import useSettings from '../hooks/useSettings';
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import axios from 'axios';
 
@@ -45,6 +57,36 @@ export default function ImageBrowser() {
         selectedImage, setSelectedImage
     } = useImages();
     const { apiBaseUrl, pageSize } = useSettings();
+    
+    // New state for multi-select functionality
+    const [selectedImages, setSelectedImages] = useState<string[]>([]);
+    const [sortField, setSortField] = useState<string>("filename");
+    const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
+    const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
+    const dropZoneRef = useRef<HTMLDivElement>(null);
+    
+    const handleSort = (field: string) => {
+        if (sortField === field) {
+            setSortDirection(sortDirection === "asc" ? "desc" : "asc");
+        } else {
+            setSortField(field);
+            setSortDirection("asc");
+        }
+        
+        // Sort the images
+        const sortedImages = [...uploadedImages].sort((a, b) => {
+            const valueA = a[field];
+            const valueB = b[field];
+            
+            if (sortDirection === "asc") {
+                return valueA > valueB ? 1 : -1;
+            } else {
+                return valueA < valueB ? 1 : -1;
+            }
+        });
+        
+        setUploadedImages(sortedImages);
+    };
 
     const uploadImages = async (files: FileList | null) => {
         if (!files || files.length === 0) {
@@ -53,6 +95,7 @@ export default function ImageBrowser() {
         }
 
         try {
+            setIsLoading(true);
             await new Promise<void>((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
                 xhr.open('POST', `${apiBaseUrl}/upload-images/`);
@@ -112,6 +155,8 @@ export default function ImageBrowser() {
             });
         } catch (error) {
             console.error(error);
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -189,12 +234,31 @@ export default function ImageBrowser() {
             console.error('Error downloading all images:', error);
         }
     };
+    
+    const downloadSelectedImages = async () => {
+        if (selectedImages.length === 0) {
+            alert("Please select at least one image to download");
+            return;
+        }
+        
+        try {
+            // This would need to be implemented on the backend
+            // For now, we'll just download them one by one
+            for (const imageName of selectedImages) {
+                await downloadImage(imageName);
+            }
+        } catch (error) {
+            console.error('Error downloading selected images:', error);
+        }
+    };
 
     const deleteImage = async (imageName: string) => {
         try {
             await axios.delete(`${apiBaseUrl}/delete-image/${imageName}`)
             // Refresh the list after deletion
             fetchUploadedImages(currentPage)
+            // Remove from selected images if it was selected
+            setSelectedImages(prev => prev.filter(name => name !== imageName));
         } catch (error) {
             console.error('Error deleting image:', error)
         }
@@ -204,151 +268,365 @@ export default function ImageBrowser() {
         try {
             await axios.delete(`${apiBaseUrl}/delete-all-images/`);
             fetchUploadedImages(currentPage);
+            setSelectedImages([]);
         } catch (error) {
             console.error('Error deleting all images:', error);
         }
     };
+    
+    const deleteSelectedImages = async () => {
+        if (selectedImages.length === 0) {
+            alert("Please select at least one image to delete");
+            return;
+        }
+        
+        try {
+            for (const imageName of selectedImages) {
+                await deleteImage(imageName);
+            }
+            setSelectedImages([]);
+            fetchUploadedImages(currentPage);
+        } catch (error) {
+            console.error('Error deleting selected images:', error);
+        }
+    };
+    
+    const toggleSelectAll = () => {
+        if (selectedImages.length === uploadedImages.length) {
+            setSelectedImages([]);
+        } else {
+            setSelectedImages(uploadedImages.map(img => img.filename));
+        }
+    };
+    
+    const toggleSelectImage = (imageName: string) => {
+        if (selectedImages.includes(imageName)) {
+            setSelectedImages(prev => prev.filter(name => name !== imageName));
+        } else {
+            setSelectedImages(prev => [...prev, imageName]);
+        }
+    };
+    
+    // Drag and drop handlers
+    const handleDragOver = useCallback((e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDraggingOver(true);
+    }, []);
+    
+    const handleDragLeave = useCallback((e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDraggingOver(false);
+    }, []);
+    
+    const handleDrop = useCallback((e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDraggingOver(false);
+        
+        if (e.dataTransfer.files) {
+            uploadImages(e.dataTransfer.files);
+        }
+    }, [uploadImages]);
+    
+    // Set up event listeners for the dropzone
+    useEffect(() => {
+        const dropZone = dropZoneRef.current;
+        if (!dropZone) return;
+        
+        dropZone.addEventListener('dragover', handleDragOver as unknown as EventListener);
+        dropZone.addEventListener('dragleave', handleDragLeave as unknown as EventListener);
+        dropZone.addEventListener('drop', handleDrop as unknown as EventListener);
+        
+        return () => {
+            dropZone.removeEventListener('dragover', handleDragOver as unknown as EventListener);
+            dropZone.removeEventListener('dragleave', handleDragLeave as unknown as EventListener);
+            dropZone.removeEventListener('drop', handleDrop as unknown as EventListener);
+        };
+    }, [dropZoneRef, handleDragOver, handleDragLeave, handleDrop]);
 
     return (
-        <div className="p-4">
-            <h2 className="text-xl font-semibold mb-4">Uploaded Images</h2>
-            <div className="flex justify-between items-center mb-4">
-                <Input
-                    placeholder="Search images..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="flex-grow mr-4"
-                />
-                <input
-                    id="image-upload"
-                    type="file"
-                    multiple
-                    className="hidden"
-                    onChange={async (e) => {
-                        if (e.target.files) {
-                            console.log("Files selected:", e.target.files);
-                            setImageFiles(e.target.files);
-                            await uploadImages(e.target.files);
-                        } else {
-                            console.log("No files selected.");
-                        }
-                    }}
-                />
-                <Button onClick={() => document.getElementById("image-upload")?.click()} className='mr-2'>
-                    Upload Images
-                </Button>
-                {imagesUploadProgress > 0 && imagesUploadProgress < 100 && (
-                    <div className="mt-2">
-                        <Progress value={imagesUploadProgress} />
-                        <p className="text-sm text-center">{imagesUploadProgress}% uploaded</p>
+        <div className="p-4" ref={dropZoneRef}>
+            <div className={`rounded-lg border-2 ${isDraggingOver ? 'border-primary border-dashed bg-secondary/20' : 'border-transparent'} transition-all duration-200 ease-in-out`}>
+                <div className="flex justify-between items-center mb-4">
+                    <h2 className="text-xl font-semibold">Uploaded Images</h2>
+                    <Badge variant="secondary" className="ml-2">
+                        {totalImages} {totalImages === 1 ? 'image' : 'images'}
+                    </Badge>
+                </div>
+                
+                <div className="flex flex-col gap-4 mb-4">
+                    <div className="flex justify-between items-center">
+                        <div className="flex gap-2 items-center flex-1">
+                            <Input
+                                placeholder="Search images..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="flex-grow mr-2"
+                            />
+                            <Select value={sortField} onValueChange={setSortField}>
+                                <SelectTrigger className="w-[150px]">
+                                    <SelectValue placeholder="Sort by" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="filename">Filename</SelectItem>
+                                    <SelectItem value="file_size">Size</SelectItem>
+                                    <SelectItem value="file_modified_time">Date Modified</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                onClick={() => setSortDirection(sortDirection === "asc" ? "desc" : "asc")}
+                            >
+                                {sortDirection === "asc" ? <SortAsc className="h-4 w-4" /> : <SortDesc className="h-4 w-4" />}
+                            </Button>
+                        </div>
+                        
+                        <div className="flex gap-2">
+                            <input
+                                id="image-upload"
+                                type="file"
+                                multiple
+                                className="hidden"
+                                onChange={async (e) => {
+                                    if (e.target.files) {
+                                        console.log("Files selected:", e.target.files);
+                                        setImageFiles(e.target.files);
+                                        await uploadImages(e.target.files);
+                                    } else {
+                                        console.log("No files selected.");
+                                    }
+                                }}
+                            />
+                            <Button onClick={() => document.getElementById("image-upload")?.click()} className='mr-2'>
+                                <Upload className="h-4 w-4 mr-2" /> Upload Images
+                            </Button>
+                            
+                            {selectedImages.length > 0 && (
+                                <>
+                                    <Button variant="outline" onClick={downloadSelectedImages} className="mr-2">
+                                        <Download className="h-4 w-4 mr-2" /> Download Selected ({selectedImages.length})
+                                    </Button>
+                                    <AlertDialog>
+                                        <AlertDialogTrigger asChild>
+                                            <Button variant="destructive">
+                                                <Trash className="h-4 w-4 mr-2" /> Delete Selected ({selectedImages.length})
+                                            </Button>
+                                        </AlertDialogTrigger>
+                                        <AlertDialogContent>
+                                            <AlertDialogHeader>
+                                                <AlertDialogTitle>
+                                                    Delete {selectedImages.length} selected images?
+                                                </AlertDialogTitle>
+                                                <AlertDialogDescription>
+                                                    This action cannot be undone.
+                                                </AlertDialogDescription>
+                                            </AlertDialogHeader>
+                                            <div className="flex justify-end space-x-2">
+                                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                <AlertDialogAction onClick={deleteSelectedImages}>
+                                                    Delete
+                                                </AlertDialogAction>
+                                            </div>
+                                        </AlertDialogContent>
+                                    </AlertDialog>
+                                </>
+                            )}
+                            
+                            {selectedImages.length === 0 && (
+                                <>
+                                    <Button variant="outline" onClick={downloadAllImages} className="mr-2">
+                                        <Download className="h-4 w-4 mr-2" /> Download All
+                                    </Button>
+                                    <AlertDialog>
+                                        <AlertDialogTrigger asChild>
+                                            <Button variant="destructive">
+                                                <Trash className="h-4 w-4 mr-2" /> Delete All
+                                            </Button>
+                                        </AlertDialogTrigger>
+                                        <AlertDialogContent>
+                                            <AlertDialogHeader>
+                                                <AlertDialogTitle>
+                                                    Are you sure you want to delete all uploaded images?
+                                                </AlertDialogTitle>
+                                                <AlertDialogDescription>
+                                                    This action cannot be undone.
+                                                </AlertDialogDescription>
+                                            </AlertDialogHeader>
+                                            <div className="flex justify-end space-x-2">
+                                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                <AlertDialogAction onClick={deleteAllImages}>
+                                                    Delete All
+                                                </AlertDialogAction>
+                                            </div>
+                                        </AlertDialogContent>
+                                    </AlertDialog>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                    
+                    {imagesUploadProgress > 0 && imagesUploadProgress < 100 && (
+                        <div className="mt-2">
+                            <Progress value={imagesUploadProgress} />
+                            <p className="text-sm text-center">{imagesUploadProgress}% uploaded</p>
+                        </div>
+                    )}
+                </div>
+                
+                {isLoading ? (
+                    <div className="space-y-4">
+                        {Array.from({ length: 3 }).map((_, i) => (
+                            <div className="flex items-center space-x-4" key={i}>
+                                <Skeleton className="h-16 w-16 rounded" />
+                                <div className="space-y-2">
+                                    <Skeleton className="h-4 w-[200px]" />
+                                    <Skeleton className="h-4 w-[150px]" />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : errorMessage ? (
+                    <div className="text-red-500 p-4 border border-red-200 rounded-md bg-red-50 dark:bg-red-900/20">
+                        {errorMessage}
+                    </div>
+                ) : uploadedImages.length === 0 ? (
+                    <Card className="bg-muted/40">
+                        <CardContent className="pt-6 flex flex-col items-center justify-center min-h-[200px]">
+                            <ImageIcon className="h-12 w-12 text-muted-foreground mb-4" />
+                            <CardTitle className="text-lg mb-2">No Images Found</CardTitle>
+                            <CardDescription>
+                                Upload images to get started or change your search query.
+                            </CardDescription>
+                            <Button 
+                                variant="outline" 
+                                className="mt-4"
+                                onClick={() => document.getElementById("image-upload")?.click()}
+                            >
+                                <Upload className="h-4 w-4 mr-2" /> Upload Images
+                            </Button>
+                        </CardContent>
+                    </Card>
+                ) : (
+                    <Table className="border rounded-md">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="w-[40px]">
+                                    <Checkbox 
+                                        checked={uploadedImages.length > 0 && selectedImages.length === uploadedImages.length} 
+                                        onCheckedChange={toggleSelectAll} 
+                                        aria-label="Select all images"
+                                    />
+                                </TableHead>
+                                <TableHead>Thumbnail</TableHead>
+                                <TableHead className="cursor-pointer" onClick={() => handleSort("filename")}>
+                                    Name {sortField === "filename" && (sortDirection === "asc" ? <SortAsc className="inline h-3 w-3" /> : <SortDesc className="inline h-3 w-3" />)}
+                                </TableHead>
+                                <TableHead className="cursor-pointer" onClick={() => handleSort("file_size")}>
+                                    Size {sortField === "file_size" && (sortDirection === "asc" ? <SortAsc className="inline h-3 w-3" /> : <SortDesc className="inline h-3 w-3" />)}
+                                </TableHead>
+                                <TableHead className="cursor-pointer" onClick={() => handleSort("file_modified_time")}>
+                                    Date Modified {sortField === "file_modified_time" && (sortDirection === "asc" ? <SortAsc className="inline h-3 w-3" /> : <SortDesc className="inline h-3 w-3" />)}
+                                </TableHead>
+                                <TableHead>Actions</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {uploadedImages.map((image) => (
+                                <TableRow key={image.filename} className={selectedImages.includes(image.filename) ? "bg-muted/40" : ""}>
+                                    <TableCell>
+                                        <Checkbox 
+                                            checked={selectedImages.includes(image.filename)} 
+                                            onCheckedChange={() => toggleSelectImage(image.filename)} 
+                                            aria-label={`Select ${image.filename}`}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        <Dialog>
+                                            <DialogTrigger asChild>
+                                                <img
+                                                    alt={image.filename}
+                                                    src={image.thumbnail_url}
+                                                    className="h-16 w-16 object-cover rounded cursor-pointer hover:opacity-80 transition-opacity"
+                                                    onClick={() => {
+                                                        setSelectedImageId(image.filename)
+                                                        setSelectedImage(image.image_url)
+                                                    }}
+                                                />
+                                            </DialogTrigger>
+                                            <DialogContent>
+                                                <DialogTitle>Image Preview</DialogTitle>
+                                                <img
+                                                    alt={image.filename}
+                                                    src={image.image_url}
+                                                    className="w-full h-auto"
+                                                    loading="lazy"
+                                                />
+                                            </DialogContent>
+                                        </Dialog>
+                                    </TableCell>
+                                    <TableCell className="font-medium">{image.filename}</TableCell>
+                                    <TableCell>{formatFileSize(image.file_size)}</TableCell>
+                                    <TableCell>{formatDate(image.file_modified_time)}</TableCell>
+                                    <TableCell>
+                                        <div className="flex items-center gap-1">
+                                            <Button className="mr-1" variant="outline" size="icon" onClick={() => downloadImage(image.filename)} title="Download">
+                                                <Download className="h-4 w-4" />
+                                            </Button>
+                                            <AlertDialog>
+                                                <AlertDialogTrigger asChild>
+                                                    <Button variant="ghost" size="icon" title="Delete">
+                                                        <Trash className="h-4 w-4 text-red-500" />
+                                                    </Button>
+                                                </AlertDialogTrigger>
+                                                <AlertDialogContent>
+                                                    <AlertDialogHeader>
+                                                        <AlertDialogTitle>
+                                                            Are you sure you want to delete this image?
+                                                        </AlertDialogTitle>
+                                                        <AlertDialogDescription>
+                                                            This action cannot be undone.
+                                                        </AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <div className="flex justify-end space-x-2">
+                                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => deleteImage(image.filename)}>
+                                                            Delete
+                                                        </AlertDialogAction>
+                                                    </div>
+                                                </AlertDialogContent>
+                                            </AlertDialog>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
+                
+                {uploadedImages.length > 0 && (
+                    <div className="flex justify-between items-center mt-4">
+                        <div className="text-sm text-muted-foreground">
+                            {selectedImages.length > 0 ? 
+                                `${selectedImages.length} of ${totalImages} selected` : 
+                                `Showing ${uploadedImages.length} of ${totalImages} images`}
+                        </div>
+                        <Pagination
+                            currentPage={currentPage}
+                            totalPages={Math.ceil(totalImages / pageSize)}
+                            onPageChange={(page) => fetchUploadedImages(page)}
+                        />
                     </div>
                 )}
-                <Button variant="outline" onClick={downloadAllImages} className="mr-2">
-                    Download All
-                </Button>
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="destructive">
-                      Delete All
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>
-                        Are you sure you want to delete all uploaded images?
-                      </AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This action cannot be undone.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <div className="flex justify-end space-x-2">
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={deleteAllImages}>
-                        Delete All
-                      </AlertDialogAction>
+                
+                {isDraggingOver && (
+                    <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center pointer-events-none">
+                        <div className="bg-card border-2 border-dashed border-primary rounded-lg p-12 text-center">
+                            <Upload className="h-12 w-12 mx-auto mb-4 text-primary" />
+                            <h3 className="text-xl font-semibold mb-2">Drop images to upload</h3>
+                            <p className="text-muted-foreground">Release to upload your files</p>
+                        </div>
                     </div>
-                  </AlertDialogContent>
-                </AlertDialog>
-            </div>
-            {isLoading && <div className="text-center">Loading...</div>}
-            {errorMessage && <div className="text-red-500">{errorMessage}</div>}
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>Thumbnail</TableHead>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Size</TableHead>
-                        <TableHead>Date Modified</TableHead>
-                        <TableHead>Actions</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {uploadedImages.map((image) => (
-                        <TableRow key={image.filename}>
-                            <TableCell>
-                                <Dialog>
-                                    <DialogTrigger asChild>
-                                        <img
-                                            alt={image.filename}
-                                            src={image.thumbnail_url}
-                                            className="h-16 w-16 object-cover rounded cursor-pointer"
-                                            onClick={() => {
-                                                setSelectedImageId(image.filename)
-                                                setSelectedImage(image.image_url)
-                                            }}
-                                        />
-                                    </DialogTrigger>
-                                    <DialogContent>
-                                        <DialogTitle>Image Preview</DialogTitle>
-                                        <img
-                                            alt={image.filename}
-                                            src={image.image_url}
-                                            className="w-full h-auto"
-                                        />
-                                    </DialogContent>
-                                </Dialog>
-                            </TableCell>
-                            <TableCell>{image.filename}</TableCell>
-                            <TableCell>{formatFileSize(image.file_size)}</TableCell>
-                            <TableCell>{formatDate(image.file_modified_time)}</TableCell>
-                            <TableCell>
-                                <Button className="mr-2" variant="outline" size="icon" onClick={() => downloadImage(image.filename)}>
-                                    <Download className="h-4 w-4" />
-                                </Button>
-                                <AlertDialog>
-                                    <AlertDialogTrigger asChild>
-                                        <Button variant="ghost" size="icon">
-                                            <Trash className="h-4 w-4 text-red-500" />
-                                        </Button>
-                                    </AlertDialogTrigger>
-                                    <AlertDialogContent>
-                                        <AlertDialogHeader>
-                                            <AlertDialogTitle>
-                                                Are you sure you want to delete this image?
-                                            </AlertDialogTitle>
-                                            <AlertDialogDescription>
-                                                This action cannot be undone.
-                                            </AlertDialogDescription>
-                                        </AlertDialogHeader>
-                                        <div className="flex justify-end space-x-2">
-                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                            <AlertDialogAction onClick={() => deleteImage(image.filename)}>
-                                                Delete
-                                            </AlertDialogAction>
-                                        </div>
-                                    </AlertDialogContent>
-                                </AlertDialog>
-                            </TableCell>
-                        </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
-            <div className="flex justify-between items-center mt-4">
-                <Pagination
-                    currentPage={currentPage}
-                    totalPages={Math.ceil(totalImages / pageSize)}
-                    onPageChange={(page) => fetchUploadedImages(page)}
-                />
+                )}
             </div>
         </div>
     );
