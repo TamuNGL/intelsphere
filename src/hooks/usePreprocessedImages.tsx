@@ -2,6 +2,15 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import useSettings from "./useSettings";
 
+export interface UploadedImage {
+  filename: string;
+  image_url: string;
+  thumbnail_url: string;
+  file_size: number;
+  file_modified_time: number;
+  [key: string]: any; // Add index signature to allow string indexing
+}
+
 export default function usePreprocessedImages() {
   const [totalPreprocessedImages, setTotalPreprocessedImages] = useState<number>(0);
   const [currentPreprocessedPage, setCurrentPreprocessedPage] = useState<number>(1);
@@ -9,14 +18,8 @@ export default function usePreprocessedImages() {
   const [isPreprocessedLoading, setIsPreprocessedLoading] = useState<boolean>(false);
   const [preprocessedErrorMessage, setPreprocessedErrorMessage] = useState<string>('');
   const [preprocessedImages, setPreprocessedImages] = useState<UploadedImage[]>([]);
-
-  interface UploadedImage {
-    filename: string;
-    image_url: string;
-    thumbnail_url: string;
-    file_size: number;
-    file_modified_time: number;
-  }
+  const [sortField, setSortField] = useState<string>("filename");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
 
   const { apiBaseUrl, pageSize } = useSettings();
   const apiUrlRef = useRef(apiBaseUrl);
@@ -28,6 +31,23 @@ export default function usePreprocessedImages() {
     pageSizeRef.current = pageSize;
   }, [apiBaseUrl, pageSize]);
 
+  // Sorting function
+  const sortImages = useCallback((images: UploadedImage[], field: string, direction: "asc" | "desc") => {
+    setSortField(field);
+    setSortDirection(direction);
+    
+    return [...images].sort((a, b) => {
+      const valueA = a[field];
+      const valueB = b[field];
+      
+      if (direction === "asc") {
+        return valueA > valueB ? 1 : -1;
+      } else {
+        return valueA < valueB ? 1 : -1;
+      }
+    });
+  }, []);
+
   const fetchPreprocessedImages = useCallback(async (page = 1) => {
     setIsPreprocessedLoading(true);
     try {
@@ -36,7 +56,9 @@ export default function usePreprocessedImages() {
         params: { page, page_size: pageSizeRef.current, search: preprocessedSearchQuery },
       });
       const { images, total } = response.data;
-      setPreprocessedImages(images);
+      // Sort images before setting state
+      const sortedImages = sortImages(images, sortField, sortDirection);
+      setPreprocessedImages(sortedImages);
       setTotalPreprocessedImages(total);
       setCurrentPreprocessedPage(page);
     } catch (error) {
@@ -45,7 +67,7 @@ export default function usePreprocessedImages() {
     } finally {
       setIsPreprocessedLoading(false);
     }
-  }, [preprocessedSearchQuery]); // Remove apiBaseUrl and pageSize from dependencies
+  }, [preprocessedSearchQuery, sortField, sortDirection, sortImages]); // Add sorting dependencies
 
   const deletePreprocessedImage = async (imageName: string) => {
     try {
@@ -132,6 +154,17 @@ export default function usePreprocessedImages() {
     }
   }, []);
 
+  // Handle sorting changes
+  const handleSortChange = useCallback((field: string, direction?: "asc" | "desc") => {
+    const newDirection = direction || (field === sortField 
+      ? (sortDirection === "asc" ? "desc" : "asc") 
+      : "asc");
+    
+    setSortField(field);
+    setSortDirection(newDirection);
+    setPreprocessedImages(sortImages(preprocessedImages, field, newDirection));
+  }, [preprocessedImages, sortField, sortDirection, sortImages]);
+
   return {
     preprocessedImages,
     totalPreprocessedImages,
@@ -146,6 +179,11 @@ export default function usePreprocessedImages() {
     deleteAllPreprocessedImages,
     downloadAllPreprocessedImages,
     setPreprocessedImages,
-    getAllPreprocessedImages  // Add this new function to the return object
+    getAllPreprocessedImages,
+    // Add sorting-related properties and methods
+    sortField,
+    sortDirection,
+    handleSortChange,
+    sortImages
   };
 }
