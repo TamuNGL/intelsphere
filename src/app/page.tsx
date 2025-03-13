@@ -23,6 +23,7 @@ import { TransformationOptionsProvider } from "@/components/context/Transformati
 import { ClassDistribution } from "@/components/ClassDistribution";
 import { ImageVisualization } from "@/components/ImageVisualization";
 import Diffusion from "@/components/Diffusion";
+import { DatasetStatistics } from "@/components/DatasetStatistics";
 
 // Dynamically import the Map component
 const Map = dynamic(() => import('../components/Map'), { ssr: false });
@@ -435,6 +436,7 @@ function SatelliteImagePreprocessorInner() {
             {activeTabState === "visualization" && (
               <>
                 <div className="p-4">
+                  <DatasetStatistics />
                   <ClassDistribution selectedGeojsonFilename={geojson.selectedGeojsonFilename}/>
                   <ImageVisualization 
                     selectedGeojsonFilename={geojson.selectedGeojsonFilename} 
