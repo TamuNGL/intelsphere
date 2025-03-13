@@ -234,6 +234,20 @@ export default function useGeojson() {
     }
   };
 
+  // Add function to get all GeoJSON files without pagination
+  const getAllGeojsonFiles = useCallback(async () => {
+    try {
+      // Get all geojson files by requesting a large number of items per page
+      const response = await axios.get(`${apiUrlRef.current}/uploaded-geojson/`, {
+        params: { page: 1, page_size: 1000 },
+      });
+      return response.data.files || [];
+    } catch (error) {
+      console.error('Error fetching all GeoJSON files:', error);
+      return [];
+    }
+  }, []);
+
   return {
     geojsonUploadProgress,
     setGeojsonUploadProgress,
@@ -259,6 +273,8 @@ export default function useGeojson() {
     sortField,
     sortDirection,
     handleSortChange,
-    sortFiles
+    sortFiles,
+    // Add the new function to the return object
+    getAllGeojsonFiles
   };
 }
