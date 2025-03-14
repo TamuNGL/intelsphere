@@ -258,7 +258,8 @@ export default function PreprocessedImagesBrowser() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {preprocessedImages.map((image) => (
+              {Array.isArray(preprocessedImages) && preprocessedImages.map((image) => (
+                image && image.filename ? (
                 <TableRow key={image.filename} className={selectedImages.includes(image.filename) ? "bg-muted/40" : ""}>
                   <TableCell>
                     <Checkbox 
@@ -272,7 +273,7 @@ export default function PreprocessedImagesBrowser() {
                       <DialogTrigger asChild>
                         <img
                           alt={image.filename}
-                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename}`}
+                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename ? image.filename.split('.')[0] : ''}.jpg`}
                           className="h-16 w-16 object-cover rounded cursor-pointer hover:opacity-80 transition-opacity"
                         />
                       </DialogTrigger>
@@ -280,10 +281,13 @@ export default function PreprocessedImagesBrowser() {
                         <DialogTitle>Preprocessed Image Preview</DialogTitle>
                         <img
                           alt={image.filename}
-                          src={`${apiBaseUrl}/static/preprocessed-images/${image.filename}`}
+                          src={`${apiBaseUrl}/preview-image/${image.filename}?source=preprocessed`}
                           className="w-full h-auto"
                           loading="lazy"
                         />
+                        <div className="text-sm text-muted-foreground mt-2">
+                          Note: Showing JPG preview. <a href={`${apiBaseUrl}/static/preprocessed-images/${image.filename}`} download={image.filename} className="text-primary hover:underline">Download original</a> for full quality.
+                        </div>
                       </DialogContent>
                     </Dialog>
                   </TableCell>
@@ -321,6 +325,7 @@ export default function PreprocessedImagesBrowser() {
                     </div>
                   </TableCell>
                 </TableRow>
+                ) : null
               ))}
             </TableBody>
           </Table>

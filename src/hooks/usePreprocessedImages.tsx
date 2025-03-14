@@ -25,6 +25,31 @@ export default function usePreprocessedImages() {
   const apiUrlRef = useRef(apiBaseUrl);
   const pageSizeRef = useRef(pageSize);
 
+  // Helper to ensure thumbnail URLs use JPG extension
+  const ensureJpgThumbnail = useCallback((url: string | undefined) => {
+    // Return empty string if url is undefined or null
+    if (!url) {
+      return '';
+    }
+    
+    // Check if this is a thumbnail URL
+    if (url.includes('/thumbnails/')) {
+      // Extract base path and filename
+      const lastSlashIndex = url.lastIndexOf('/');
+      if (lastSlashIndex > 0) {
+        const basePath = url.substring(0, lastSlashIndex + 1);
+        const filename = url.substring(lastSlashIndex + 1);
+        
+        // Extract filename without extension
+        const filenameWithoutExt = filename.substring(0, filename.lastIndexOf('.')) || filename;
+        
+        // Create new URL with jpg extension
+        return `${basePath}${filenameWithoutExt}.jpg`;
+      }
+    }
+    return url;
+  }, []);
+
   // Update refs when values change
   useEffect(() => {
     apiUrlRef.current = apiBaseUrl;
@@ -56,8 +81,15 @@ export default function usePreprocessedImages() {
         params: { page, page_size: pageSizeRef.current, search: preprocessedSearchQuery },
       });
       const { images, total } = response.data;
+      
+      // Ensure all thumbnail URLs use JPG extension
+      const processedImages = images.map((img: UploadedImage) => ({
+        ...img,
+        thumbnail_url: ensureJpgThumbnail(img.thumbnail_url)
+      }));
+      
       // Sort images before setting state
-      const sortedImages = sortImages(images, sortField, sortDirection);
+      const sortedImages = sortImages(processedImages, sortField, sortDirection);
       setPreprocessedImages(sortedImages);
       setTotalPreprocessedImages(total);
       setCurrentPreprocessedPage(page);
@@ -67,7 +99,7 @@ export default function usePreprocessedImages() {
     } finally {
       setIsPreprocessedLoading(false);
     }
-  }, [preprocessedSearchQuery, sortField, sortDirection, sortImages]); // Add sorting dependencies
+  }, [preprocessedSearchQuery, sortField, sortDirection, sortImages, ensureJpgThumbnail]); // Add ensureJpgThumbnail dependency
 
   const deletePreprocessedImage = async (imageName: string) => {
     try {
@@ -147,12 +179,17 @@ export default function usePreprocessedImages() {
       const response = await axios.get(`${apiUrlRef.current}/preprocessed-images/`, {
         params: { page: 1, page_size: 1000 },
       });
-      return response.data.images || [];
+      
+      // Ensure all thumbnail URLs use JPG extension
+      return (response.data.images || []).map((img: UploadedImage) => ({
+        ...img,
+        thumbnail_url: ensureJpgThumbnail(img.thumbnail_url)
+      }));
     } catch (error) {
       console.error('Error fetching all preprocessed images:', error);
       return [];
     }
-  }, []);
+  }, [ensureJpgThumbnail]);
 
   // Handle sorting changes
   const handleSortChange = useCallback((field: string, direction?: "asc" | "desc") => {
@@ -180,6 +217,7 @@ export default function usePreprocessedImages() {
     downloadAllPreprocessedImages,
     setPreprocessedImages,
     getAllPreprocessedImages,
+    ensureJpgThumbnail,
     // Add sorting-related properties and methods
     sortField,
     sortDirection,
