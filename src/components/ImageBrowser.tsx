@@ -112,26 +112,34 @@ export default function ImageBrowser() {
                 xhr.addEventListener('load', () => {
                     if (xhr.status === 200) {
                         console.log('Response:', xhr.responseText);
-                        const response = JSON.parse(xhr.responseText);
-                        const uploaded = response.uploaded_files;
-                        if (!uploaded) {
-                            throw new Error("No 'uploaded_files' key in response data");
-                        }
-                        console.log('Uploaded files:', uploaded);
-                        setUploadedImages((prev) => [...prev, ...uploaded]);
-                        if (!selectedImageId && uploaded.length > 0) {
-                            setSelectedImageId(uploaded[0]);
-                            setSelectedImage(`http://localhost:8000/static/images/${uploaded[0]}`);
-                        }
-                        alert(`${uploaded.length} image(s) uploaded successfully!`);
-                        setImagesUploadProgress(0); // Reset progress after successful upload
+                        try {
+                            const response = JSON.parse(xhr.responseText);
+                            const uploaded = response?.uploaded_files || [];
+                            if (!Array.isArray(uploaded)) {
+                                throw new Error("'uploaded_files' is not an array in the response");
+                            }
+                            console.log('Uploaded files:', uploaded);
+                            
+                            // Fetch the most recent image data instead of constructing it manually
+                            fetchUploadedImages(1);
+                            
+                            if (!selectedImageId && uploaded.length > 0) {
+                                setSelectedImageId(uploaded[0]);
+                                // We'll get the full URL from the API response after fetching
+                            }
+                            alert(`${uploaded.length} image(s) uploaded successfully!`);
+                            setImagesUploadProgress(0); // Reset progress after successful upload
 
-                        // Refresh the list of uploaded images
-                        fetchUploadedImages();
-                        // Clear previews and selected files
-                        setImagePreviews([]);
-                        setImageFiles(null);
-                        resolve();
+                            // Clear previews and selected files
+                            setImagePreviews([]);
+                            setImageFiles(null);
+                            resolve();
+                        } catch (error) {
+                            console.error('Error parsing response:', error);
+                            alert('Failed to process upload response. Please check the console for details.');
+                            setImagesUploadProgress(0);
+                            reject(error);
+                        }
                     } else {
                         console.error('Error:', xhr.responseText);
                         alert('Failed to upload images. Please check the console for details.');
@@ -531,7 +539,8 @@ export default function ImageBrowser() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {uploadedImages.map((image) => (
+                            {Array.isArray(uploadedImages) && uploadedImages.map((image) => (
+                                image && image.filename ? (
                                 <TableRow key={image.filename} className={selectedImages.includes(image.filename) ? "bg-muted/40" : ""}>
                                     <TableCell>
                                         <Checkbox 
@@ -557,10 +566,17 @@ export default function ImageBrowser() {
                                                 <DialogTitle>Image Preview</DialogTitle>
                                                 <img
                                                     alt={image.filename}
-                                                    src={image.image_url}
+                                                    src={image && image.filename && (image.filename.toLowerCase().endsWith('.tif') || image.filename.toLowerCase().endsWith('.tiff')) 
+                                                        ? `${apiBaseUrl}/preview-image/${image.filename}?source=original`
+                                                        : image.image_url}
                                                     className="w-full h-auto"
                                                     loading="lazy"
                                                 />
+                                                {image && image.filename && (image.filename.toLowerCase().endsWith('.tif') || image.filename.toLowerCase().endsWith('.tiff')) && (
+                                                    <div className="text-sm text-muted-foreground mt-2">
+                                                        Note: Showing JPG preview. <a href={`${apiBaseUrl}/download-image/${image.filename}`} download={image.filename} className="text-primary hover:underline">Download original</a> for full quality.
+                                                    </div>
+                                                )}
                                             </DialogContent>
                                         </Dialog>
                                     </TableCell>
@@ -598,6 +614,7 @@ export default function ImageBrowser() {
                                         </div>
                                     </TableCell>
                                 </TableRow>
+                                ) : null
                             ))}
                         </TableBody>
                     </Table>

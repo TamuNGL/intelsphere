@@ -95,6 +95,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   const [isLoadingImages, setIsLoadingImages] = useState<boolean>(false);
   const [activeImageTab, setActiveImageTab] = useState<string>("original");
   const [isPreprocessedImage, setIsPreprocessedImage] = useState<boolean>(false);
+  const [usingJpgPreview, setUsingJpgPreview] = useState<boolean>(false);
   
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -192,8 +193,19 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
           params: { geojson_filename: localSelectedGeojson }
         });
         
-        // Set image URL from response
-        setImageUrl(response.data.image_url);
+        // Determine if we need to use JPG preview instead of original image
+        const isTiffImage = localSelectedImage.toLowerCase().endsWith('.tif') || 
+                            localSelectedImage.toLowerCase().endsWith('.tiff');
+        
+        setUsingJpgPreview(isTiffImage);
+        
+        if (isTiffImage) {
+          // For TIFF images, use preview endpoint
+          setImageUrl(`${apiBaseUrl}/preview-image/${localSelectedImage}?source=${isPreprocessedImage ? 'preprocessed' : 'original'}`);
+        } else {
+          // For non-TIFF images, use the original image URL
+          setImageUrl(response.data.image_url);
+        }
         
         // Set bounding boxes from response
         const boxes = response.data.bboxes;
@@ -219,7 +231,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     };
     
     fetchData();
-  }, [localSelectedGeojson, localSelectedImage, apiBaseUrl, colorScheme]);
+  }, [localSelectedGeojson, localSelectedImage, apiBaseUrl, colorScheme, isPreprocessedImage]);
 
   // Update colors when color scheme changes
   useEffect(() => {
@@ -494,6 +506,21 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                     alignItems: 'center'
                   }}
                 >
+                  {usingJpgPreview && (
+                    <div className="absolute top-2 left-2 right-2 bg-black/80 text-white p-2 rounded-md text-xs z-10">
+                      Viewing JPG preview. TIFF images cannot be displayed directly in browsers. 
+                      <a 
+                        href={isPreprocessedImage ? 
+                          `${apiBaseUrl}/download-preprocessed-image/${localSelectedImage}` : 
+                          `${apiBaseUrl}/download-image/${localSelectedImage}`} 
+                        download={localSelectedImage}
+                        className="text-blue-400 hover:underline ml-1"
+                      >
+                        Download original
+                      </a>
+                    </div>
+                  )}
+                  
                   <div 
                     className="relative inline-block origin-center" 
                     style={{ 
@@ -624,7 +651,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                         onClick={() => handleImageSelection(image.filename, false)}
                       >
                         <img
-                          src={image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename}`}
+                          src={image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename.split('.')[0]}.jpg`}
                           alt={image.filename}
                           className="w-full h-24 object-cover"
                         />
@@ -654,7 +681,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                         onClick={() => handleImageSelection(image.filename, true)}
                       >
                         <img
-                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename}`}
+                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename.split('.')[0]}.jpg`}
                           alt={image.filename}
                           className="w-full h-24 object-cover"
                         />

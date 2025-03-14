@@ -21,6 +21,31 @@ export default function useImages() {
     const [sortField, setSortField] = useState<string>("filename");
     const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
 
+    // Helper to ensure thumbnail URLs use JPG extension
+    const ensureJpgThumbnail = useCallback((url: string | undefined) => {
+        // Return empty string if url is undefined or null
+        if (!url) {
+            return '';
+        }
+        
+        // Check if this is a thumbnail URL
+        if (url.includes('/thumbnails/')) {
+            // Extract base path and filename
+            const lastSlashIndex = url.lastIndexOf('/');
+            if (lastSlashIndex > 0) {
+                const basePath = url.substring(0, lastSlashIndex + 1);
+                const filename = url.substring(lastSlashIndex + 1);
+                
+                // Extract filename without extension
+                const filenameWithoutExt = filename.substring(0, filename.lastIndexOf('.')) || filename;
+                
+                // Create new URL with jpg extension
+                return `${basePath}${filenameWithoutExt}.jpg`;
+            }
+        }
+        return url;
+    }, []);
+
     // Sorting function
     const sortImages = useCallback((images: UploadedImage[], field: string, direction: "asc" | "desc") => {
         setSortField(field);
@@ -57,8 +82,15 @@ export default function useImages() {
                 params: { page, page_size: 20, search: searchQuery },
             });
             const { images, total } = response.data;
+            
+            // Ensure all thumbnail URLs use JPG extension
+            const processedImages = images.map((img: UploadedImage) => ({
+                ...img,
+                thumbnail_url: ensureJpgThumbnail(img.thumbnail_url)
+            }));
+            
             // Apply sorting
-            const sortedImages = sortImages(images, sortField, sortDirection);
+            const sortedImages = sortImages(processedImages, sortField, sortDirection);
             setUploadedImages(sortedImages);
             setTotalImages(total);
             setCurrentPage(page);
@@ -68,7 +100,7 @@ export default function useImages() {
         } finally {
             setIsLoading(false);
         }
-    }, [apiBaseUrl, searchQuery, sortField, sortDirection, sortImages]);
+    }, [apiBaseUrl, searchQuery, sortField, sortDirection, sortImages, ensureJpgThumbnail]);
 
     // Add function to get all uploaded images without pagination
     const getAllUploadedImages = useCallback(async () => {
@@ -77,12 +109,17 @@ export default function useImages() {
             const response = await axios.get(`${apiBaseUrl}/uploaded-images/`, {
                 params: { page: 1, page_size: 1000 },
             });
-            return response.data.images || [];
+            
+            // Ensure all thumbnail URLs use JPG extension
+            return (response.data.images || []).map((img: UploadedImage) => ({
+                ...img,
+                thumbnail_url: ensureJpgThumbnail(img.thumbnail_url)
+            }));
         } catch (error) {
             console.error('Error fetching all uploaded images:', error);
             return [];
         }
-    }, [apiBaseUrl]);
+    }, [apiBaseUrl, ensureJpgThumbnail]);
 
     // Initial fetch of images
     useEffect(() => {
@@ -103,6 +140,7 @@ export default function useImages() {
         selectedImage, setSelectedImage,
         thumbnailUrls, setThumbnailUrls,
         getAllUploadedImages,
+        ensureJpgThumbnail,
         // Sorting-related fields
         sortField,
         sortDirection,
