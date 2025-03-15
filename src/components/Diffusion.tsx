@@ -1054,8 +1054,8 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
             ...image,
             // Keep the original URL for download purposes
             original_url: image.image_url,
-            // Add preview URL for display
-            image_url: `${apiBaseUrl}/preview-image/${image.filename}?source=augmented`
+            // Add preview URL for display that includes the style parameter
+            image_url: `${apiBaseUrl}/preview-image/${image.filename}?source=augmented&style=${image.style}`
           };
         }
         return image;
@@ -1502,11 +1502,17 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     const isTiff = image.filename.toLowerCase().endsWith('.tif') || image.filename.toLowerCase().endsWith('.tiff');
     
     if (isTiff) {
-      // For TIFF images, use the preview endpoint
-      return `${apiBaseUrl}/preview-image/${image.filename}?source=${source}`;
+      // For TIFF images, use the preview endpoint with appropriate parameters
+      if (source === 'augmented') {
+        // For augmented TIFF images, include the style parameter
+        return `${apiBaseUrl}/preview-image/${image.filename}?source=${source}&style=${image.style}`;
+      } else {
+        // For original or preprocessed TIFF images
+        return `${apiBaseUrl}/preview-image/${image.filename}?source=${source}`;
+      }
     }
     
-    // For other images, use the original URL
+    // For non-TIFF images, use the original URL
     return image.image_url;
   }, [apiBaseUrl]);
 
