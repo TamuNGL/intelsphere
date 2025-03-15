@@ -12,7 +12,6 @@ import useSettings from "../hooks/useSettings";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function PreprocessedImagesBrowser() {
@@ -124,23 +123,6 @@ export default function PreprocessedImagesBrowser() {
                 onChange={(e) => setPreprocessedSearchQuery(e.target.value)}
                 className="flex-grow mr-2"
               />
-              <Select value={sortField} onValueChange={(value) => handleSortChange(value)}>
-                <SelectTrigger className="w-[150px]">
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="filename">Filename</SelectItem>
-                  <SelectItem value="file_size">Size</SelectItem>
-                  <SelectItem value="file_modified_time">Date Modified</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                onClick={() => handleSortChange(sortField, sortDirection === "asc" ? "desc" : "asc")}
-              >
-                {sortDirection === "asc" ? <SortAsc className="h-4 w-4" /> : <SortDesc className="h-4 w-4" />}
-              </Button>
             </div>
             
             <div className="flex gap-2">
