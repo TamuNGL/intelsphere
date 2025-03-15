@@ -13,13 +13,12 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Download, Trash, Upload, SortAsc, SortDesc, FileJson, Loader2 } from "lucide-react";
+import { Download, Trash, FileJson, Upload, Loader2, SortAsc, SortDesc, CheckSquare, Square } from "lucide-react";
 import { Progress } from '@/components/ui/progress';
 import { formatFileSize, formatDate } from '../utils/formatUtils';
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
@@ -200,23 +199,6 @@ export default function GeojsonBrowser({ geojson }: { geojson: ReturnType<typeof
                                 onChange={(e) => setGeojsonSearchQuery(e.target.value)}
                                 className="flex-grow mr-2"
                             />
-                            <Select value={sortField} onValueChange={(value) => handleSortChange(value)}>
-                                <SelectTrigger className="w-[150px]">
-                                    <SelectValue placeholder="Sort by" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="filename">Filename</SelectItem>
-                                    <SelectItem value="file_size">Size</SelectItem>
-                                    <SelectItem value="file_modified_time">Date Modified</SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <Button 
-                                variant="ghost" 
-                                size="icon" 
-                                onClick={() => handleSortChange(sortField, sortDirection === "asc" ? "desc" : "asc")}
-                            >
-                                {sortDirection === "asc" ? <SortAsc className="h-4 w-4" /> : <SortDesc className="h-4 w-4" />}
-                            </Button>
                         </div>
                         
                         <div className="flex gap-2">
