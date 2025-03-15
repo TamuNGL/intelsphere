@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import { 
   AlertCircle, 
@@ -239,6 +239,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const [isDownloading, setIsDownloading] = useState<boolean>(false);
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [downloadFileName, setDownloadFileName] = useState<string>("");
+  const [downloadingImage, setDownloadingImage] = useState<{ style: string, filename: string } | null>(null);
 
   // Load saved config from localStorage on component mount
   useEffect(() => {
@@ -1041,8 +1042,27 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const loadAugmentedImages = async () => {
     try {
       const response = await axios.get(`${apiBaseUrl}/augmented-images/`);
-      setAugmentedImages(response.data.images || []);
-      setLogMessages(prev => [...prev, `Loaded ${response.data.images?.length || 0} augmented images.`]);
+      
+      // Process images to ensure TIFF images have proper preview URLs
+      const processedImages = (response.data.images || []).map((image: any) => {
+        if (image.filename && (
+            image.filename.toLowerCase().endsWith('.tif') || 
+            image.filename.toLowerCase().endsWith('.tiff')
+        )) {
+          // For TIFF files, create a processed object with preview URL
+          return {
+            ...image,
+            // Keep the original URL for download purposes
+            original_url: image.image_url,
+            // Add preview URL for display
+            image_url: `${apiBaseUrl}/preview-image/${image.filename}?source=augmented`
+          };
+        }
+        return image;
+      });
+      
+      setAugmentedImages(processedImages);
+      setLogMessages(prev => [...prev, `Loaded ${processedImages.length || 0} augmented images.`]);
     } catch (error) {
       console.error('Error loading augmented images:', error);
       setError('Failed to load augmented images.');
@@ -1190,95 +1210,73 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Modify the downloadImage function to accept an updateUI parameter
   const downloadImage = async (style: string, filename: string, withMetadata: boolean = false, updateUI: boolean = true) => {
+    if (isDownloading) return;
+    
     try {
       if (updateUI) {
         setIsDownloading(true);
-        setDownloadFileName(filename);
-        setDownloadProgress(0);
+        setDownloadingImage({ style, filename });
       }
       
-      let url: string;
-      if (withMetadata) {
-        // Use the API endpoint that includes metadata
-        url = `${apiBaseUrl}/download-augmented-image/${style}/${filename}?include_metadata=true`;
+      // Check if we need to show standard download UI feedback
+      if (updateUI) {
+        setLogMessages(prev => [
+          ...prev, 
+          `Downloading ${withMetadata ? 'with metadata: ' : ''}${style}/${filename}...`
+        ]);
+      }
+      
+      // Find the image in our state to get the URL
+      const imageToDownload = augmentedImages.find(img => 
+        img.style === style && img.filename === filename
+      );
+      
+      // If we have the original URL (for TIFF files), use it directly instead of the endpoint
+      if (imageToDownload && imageToDownload.original_url && withMetadata === false) {
+        // For direct file downloads without metadata, use original URL
+        const link = document.createElement('a');
+        link.href = imageToDownload.original_url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        if (updateUI) {
+          setLogMessages(prev => [...prev, `Downloaded ${style}/${filename}`]);
+        }
       } else {
-        // Use the API endpoint for image downloads instead of static files
-        url = `${apiBaseUrl}/api/augmented-images/${style}/${filename}`;
-      }
-      
-      // Using fetch with progress tracking instead of simple link creation
-      const response = await fetch(url);
-      
-      if (!response.ok) {
-        throw new Error(`Failed to download image: ${response.statusText}`);
-      }
-      
-      const contentLength = response.headers.get('content-length');
-      const totalSize = contentLength ? parseInt(contentLength, 10) : 0;
-      let downloadedSize = 0;
-      
-      // Create a reader from the response body
-      const reader = response.body?.getReader();
-      if (!reader) {
-        throw new Error('Failed to get response reader');
-      }
-      
-      // Create an array to hold the chunks
-      const chunks: Uint8Array[] = [];
-      
-      // Process the stream
-      while (true) {
-        const { done, value } = await reader.read();
+        // Use the API endpoint for download (with metadata or if original URL not available)
+        const endpointUrl = `${apiBaseUrl}/download-augmented-image/${style}/${filename}${withMetadata ? '?include_metadata=true' : ''}`;
+        const response = await axios.get(endpointUrl, { responseType: 'blob' });
         
-        if (done) {
-          break;
-        }
+        const url = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', withMetadata ? `${filename}_with_metadata.zip` : filename);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
         
-        chunks.push(value);
-        downloadedSize += value.length;
-        
-        if (totalSize > 0 && updateUI) {
-          setDownloadProgress(Math.round((downloadedSize / totalSize) * 100));
+        if (updateUI) {
+          setLogMessages(prev => [...prev, `Downloaded ${style}/${filename}`]);
         }
       }
       
-      // Combine the chunks into a single Uint8Array
-      const allChunks = new Uint8Array(downloadedSize);
-      let position = 0;
-      for (const chunk of chunks) {
-        allChunks.set(chunk, position);
-        position += chunk.length;
-      }
-      
-      // Convert to blob
-      const blob = new Blob([allChunks]);
-      
-      // Create a download link
-      const url2 = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url2;
-      link.download = withMetadata ? `${filename}_with_metadata.zip` : filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url2);
-      
-      if (updateUI) {
-        setLogMessages(prev => [...prev, `Downloaded ${filename}${withMetadata ? ' with metadata' : ''} successfully.`]);
-        setIsDownloading(false);
-        setDownloadProgress(100);
-        setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
-      }
-      
-      return true; // Signal success
+      return true;
     } catch (error) {
-      console.error('Error downloading image:', error);
+      console.error('Error downloading augmented image:', error);
+      
       if (updateUI) {
-        setError(`Failed to download image: ${error instanceof Error ? error.message : 'Unknown error'}`);
-        setIsDownloading(false);
-        setDownloadProgress(0);
+        setLogMessages(prev => [...prev, `Error downloading ${style}/${filename}: ${error}`]);
+        setError(`Failed to download image: ${style}/${filename}`);
       }
-      throw error; // Re-throw to let the caller handle it
+      
+      return false;
+    } finally {
+      if (updateUI) {
+        setIsDownloading(false);
+        setDownloadingImage(null);
+      }
     }
   };
 
@@ -1350,46 +1348,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     }
   };
 
-  // New function to download images by style
-  const downloadImagesByStyle = async (styleName: string) => {
-    try {
-      setIsDownloading(true);
-      setDownloadFileName(`${styleName}_images.zip`);
-      setDownloadProgress(0);
-      
-      const response = await axios.get(
-        `${apiBaseUrl}/download-augmented-images-by-style/${styleName}`, 
-        {
-          responseType: 'blob',
-          onDownloadProgress: (progressEvent) => {
-            const percentCompleted = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
-            setDownloadProgress(percentCompleted);
-          }
-        }
-      );
-      
-      // Create a download link for the ZIP file
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${styleName}_augmented_images.zip`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      
-      setLogMessages(prev => [...prev, `Downloaded all ${styleName} style images as ZIP file.`]);
-      setIsDownloading(false);
-      setDownloadProgress(100);
-      setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
-    } catch (error) {
-      console.error(`Error downloading ${styleName} style images:`, error);
-      setError(`Failed to download ${styleName} style images: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      setIsDownloading(false);
-      setDownloadProgress(0);
-    }
-  };
-
-  // New function to download all augmented images
+  // Function to download all augmented images
   const downloadAllAugmentedImages = async () => {
     try {
       setIsDownloading(true);
@@ -1423,6 +1382,45 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     } catch (error) {
       console.error('Error downloading all augmented images:', error);
       setError(`Failed to download all augmented images: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setIsDownloading(false);
+      setDownloadProgress(0);
+    }
+  };
+
+  // Function to download images by style
+  const downloadImagesByStyle = async (styleName: string) => {
+    try {
+      setIsDownloading(true);
+      setDownloadFileName(`${styleName}_images.zip`);
+      setDownloadProgress(0);
+      
+      const response = await axios.get(
+        `${apiBaseUrl}/download-augmented-images-by-style/${styleName}`, 
+        {
+          responseType: 'blob',
+          onDownloadProgress: (progressEvent) => {
+            const percentCompleted = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
+            setDownloadProgress(percentCompleted);
+          }
+        }
+      );
+      
+      // Create a download link for the ZIP file
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${styleName}_augmented_images.zip`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      setLogMessages(prev => [...prev, `Downloaded all ${styleName} style images as ZIP file.`]);
+      setIsDownloading(false);
+      setDownloadProgress(100);
+      setTimeout(() => setDownloadProgress(0), 1000); // Reset after 1 second
+    } catch (error) {
+      console.error(`Error downloading ${styleName} style images:`, error);
+      setError(`Failed to download ${styleName} style images: ${error instanceof Error ? error.message : 'Unknown error'}`);
       setIsDownloading(false);
       setDownloadProgress(0);
     }
@@ -1496,6 +1494,21 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     
     return grouped;
   };
+
+  // Add utility function to handle TIFF images
+  const getImageSrc = useCallback((image: any, source: 'original' | 'preprocessed' | 'augmented' = 'original') => {
+    if (!image || !image.filename) return '';
+    
+    const isTiff = image.filename.toLowerCase().endsWith('.tif') || image.filename.toLowerCase().endsWith('.tiff');
+    
+    if (isTiff) {
+      // For TIFF images, use the preview endpoint
+      return `${apiBaseUrl}/preview-image/${image.filename}?source=${source}`;
+    }
+    
+    // For other images, use the original URL
+    return image.image_url;
+  }, [apiBaseUrl]);
 
   return (
     <div className="w-full p-4">
@@ -2113,7 +2126,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                         >
                           <div className="aspect-square relative">
                             <img
-                              src={image.image_url}
+                              src={getImageSrc(image, 'preprocessed')}
                               alt={image.filename}
                               className="object-cover w-full h-full"
                             />
@@ -2155,7 +2168,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                         >
                           <div className="aspect-square relative">
                             <img
-                              src={image.image_url}
+                              src={getImageSrc(image, 'original')}
                               alt={image.filename}
                               className="object-cover w-full h-full"
                             />
@@ -2399,17 +2412,17 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                                       />
                                     </div>
                                     <img 
-                                      src={image.image_url} 
+                                      src={getImageSrc(image, 'augmented')} 
                                       alt={`${image.style} - ${image.filename}`}
                                       className="object-cover w-full h-full cursor-pointer"
-                                      onClick={() => setFullScreenImage(image.image_url)}
+                                      onClick={() => setFullScreenImage(getImageSrc(image, "augmented"))}
                                     />
                                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                                       <Button 
                                         variant="outline" 
                                         size="icon"
                                         className="rounded-full bg-white/20 hover:bg-white/40"
-                                        onClick={() => setFullScreenImage(image.image_url)}
+                                        onClick={() => setFullScreenImage(getImageSrc(image, "augmented"))}
                                       >
                                         <MaximizeIcon className="h-4 w-4" />
                                       </Button>
@@ -2437,7 +2450,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                                       <DropdownMenuContent align="end">
                                         <DropdownMenuLabel>Image Options</DropdownMenuLabel>
                                         <DropdownMenuSeparator />
-                                        <DropdownMenuItem onClick={() => setFullScreenImage(image.image_url)}>
+                                        <DropdownMenuItem onClick={() => setFullScreenImage(getImageSrc(image, 'augmented'))}>
                                           <MaximizeIcon className="h-4 w-4 mr-2" />
                                           View Full Screen
                                         </DropdownMenuItem>
@@ -2500,17 +2513,17 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                                 />
                               </div>
                               <img 
-                                src={image.image_url} 
+                                src={getImageSrc(image, "augmented")} 
                                 alt={`${image.style} - ${image.filename}`}
                                 className="object-cover w-full h-full cursor-pointer"
-                                onClick={() => setFullScreenImage(image.image_url)}
+                                onClick={() => setFullScreenImage(getImageSrc(image, "augmented"))}
                               />
                               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                                 <Button 
                                   variant="outline" 
                                   size="icon"
                                   className="rounded-full bg-white/20 hover:bg-white/40"
-                                  onClick={() => setFullScreenImage(image.image_url)}
+                                  onClick={() => setFullScreenImage(getImageSrc(image, "augmented"))}
                                 >
                                   <MaximizeIcon className="h-4 w-4" />
                                 </Button>
@@ -2528,7 +2541,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                                   <DropdownMenuContent align="end">
                                     <DropdownMenuLabel>Image Options</DropdownMenuLabel>
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuItem onClick={() => setFullScreenImage(image.image_url)}>
+                                    <DropdownMenuItem onClick={() => setFullScreenImage(getImageSrc(image, "augmented"))}>
                                       <MaximizeIcon className="h-4 w-4 mr-2" />
                                       View Full Screen
                                     </DropdownMenuItem>
@@ -2671,6 +2684,11 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
               />
             )}
           </div>
+          {fullScreenImage && fullScreenImage.includes('preview-image') && (
+            <div className="text-sm text-muted-foreground mt-2">
+              Note: Showing JPG preview. TIFF images cannot be displayed directly in browsers.
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
