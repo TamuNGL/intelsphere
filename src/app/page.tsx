@@ -338,17 +338,24 @@ function SatelliteImagePreprocessorInner() {
     };
   }, []);
 
-  // Add event listener for image uploads
+  // Add event listener for image uploads and deletions
   useEffect(() => {
     const handleImagesUploaded = () => {
       console.log("Images uploaded event detected");
       fetchUploadedImages(1);
     };
     
+    const handleImagesDeleted = () => {
+      console.log("Images deleted event detected");
+      fetchUploadedImages(1);
+    };
+    
     window.addEventListener('imagesUploaded', handleImagesUploaded);
+    window.addEventListener('imagesDeleted', handleImagesDeleted);
     
     return () => {
       window.removeEventListener('imagesUploaded', handleImagesUploaded);
+      window.removeEventListener('imagesDeleted', handleImagesDeleted);
     };
   }, []);
 

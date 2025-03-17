@@ -270,6 +270,9 @@ export default function ImageBrowser() {
             fetchUploadedImages(currentPage)
             // Remove from selected images if it was selected
             setSelectedImages(prev => prev.filter(name => name !== imageName));
+            
+            // Dispatch a custom event to notify other components that images have been deleted
+            window.dispatchEvent(new Event('imagesDeleted'));
         } catch (error) {
             console.error('Error deleting image:', error)
         }
@@ -280,6 +283,9 @@ export default function ImageBrowser() {
             await axios.delete(`${apiBaseUrl}/delete-all-images/`);
             fetchUploadedImages(currentPage);
             setSelectedImages([]);
+            
+            // Dispatch a custom event to notify other components that all images have been deleted
+            window.dispatchEvent(new Event('imagesDeleted'));
         } catch (error) {
             console.error('Error deleting all images:', error);
         }
@@ -297,6 +303,8 @@ export default function ImageBrowser() {
             }
             setSelectedImages([]);
             fetchUploadedImages(currentPage);
+            
+            // We don't need an additional event here since deleteImage already dispatches the event
         } catch (error) {
             console.error('Error deleting selected images:', error);
         }
