@@ -132,6 +132,10 @@ export default function ImageBrowser() {
                             // Clear previews and selected files
                             setImagePreviews([]);
                             setImageFiles(null);
+                            
+                            // Dispatch a custom event to notify other components that images have been uploaded
+                            window.dispatchEvent(new Event('imagesUploaded'));
+                            
                             resolve();
                         } catch (error) {
                             console.error('Error parsing response:', error);
