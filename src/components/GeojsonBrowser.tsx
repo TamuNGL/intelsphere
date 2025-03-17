@@ -21,6 +21,7 @@ import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/c
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { toast } from "sonner";
 
 export default function GeojsonBrowser({ geojson }: { geojson: ReturnType<typeof import("../hooks/useGeojson").default> }) {
     const {
@@ -70,7 +71,7 @@ export default function GeojsonBrowser({ geojson }: { geojson: ReturnType<typeof
     // Method to download selected files
     const downloadSelectedFiles = async () => {
         if (selectedFiles.length === 0) {
-            alert("Please select at least one file to download");
+            toast.warning("Please select at least one file to download");
             return;
         }
         
@@ -87,7 +88,7 @@ export default function GeojsonBrowser({ geojson }: { geojson: ReturnType<typeof
     // Method to delete selected files
     const deleteSelectedFiles = async () => {
         if (selectedFiles.length === 0) {
-            alert("Please select at least one file to delete");
+            toast.warning("Please select at least one file to delete");
             return;
         }
         
@@ -125,7 +126,9 @@ export default function GeojsonBrowser({ geojson }: { geojson: ReturnType<typeof
             if (geojsonFile) {
                 uploadGeojson(geojsonFile);
             } else {
-                alert('Please drop a valid GeoJSON file (.geojson)');
+                toast.error('Invalid file format', {
+                    description: 'Please drop a valid GeoJSON file (.geojson)'
+                });
             }
         }
     }, [uploadGeojson]);

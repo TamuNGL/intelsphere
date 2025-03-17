@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import useSettings from "./useSettings";
 import { UploadedImage } from './usePreprocessedImages';
+import { toast } from "sonner";
 
 // Interface for GeoJSON files
 export interface GeojsonFile {
@@ -131,18 +132,24 @@ export default function useGeojson() {
 
         xhr.addEventListener('load', () => {
           if (xhr.status === 200) {
-            alert('GeoJSON file uploaded successfully!');
+            toast.success('GeoJSON file uploaded successfully!', {
+              description: `"${file.name}" is now available for use.`
+            });
             setGeojsonUploadProgress(0);
             resolve();
           } else {
-            alert('Failed to upload GeoJSON file. Check the console for details.');
+            toast.error('Failed to upload GeoJSON file', {
+              description: 'Please check the console for details.'
+            });
             setGeojsonUploadProgress(0);
             reject(new Error(`Upload failed with status ${xhr.status}`));
           }
         });
 
         xhr.addEventListener('error', () => {
-          alert('Failed to upload GeoJSON file. Check the console for details.');
+          toast.error('Failed to upload GeoJSON file', {
+            description: 'Please check the console for details.'
+          });
           setGeojsonUploadProgress(0);
           reject(new Error('Upload failed'));
         });
