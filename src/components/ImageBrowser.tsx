@@ -38,6 +38,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
 
 import axios from 'axios';
 
@@ -89,7 +90,7 @@ export default function ImageBrowser() {
 
     const uploadImages = async (files: FileList | null) => {
         if (!files || files.length === 0) {
-            alert('Please select at least one image to upload.');
+            toast.error("Please select at least one image to upload.");
             return;
         }
 
@@ -126,7 +127,12 @@ export default function ImageBrowser() {
                                 setSelectedImageId(uploaded[0]);
                                 // We'll get the full URL from the API response after fetching
                             }
-                            alert(`${uploaded.length} image(s) uploaded successfully!`);
+                            
+                            // Replace alert with toast notification
+                            toast.success(`${uploaded.length} image${uploaded.length === 1 ? '' : 's'} uploaded successfully!`, {
+                                description: "Your images are now available in the gallery."
+                            });
+                            
                             setImagesUploadProgress(0); // Reset progress after successful upload
 
                             // Clear previews and selected files
@@ -139,13 +145,17 @@ export default function ImageBrowser() {
                             resolve();
                         } catch (error) {
                             console.error('Error parsing response:', error);
-                            alert('Failed to process upload response. Please check the console for details.');
+                            toast.error('Failed to process upload response', { 
+                                description: 'Please check the console for details.'
+                            });
                             setImagesUploadProgress(0);
                             reject(error);
                         }
                     } else {
                         console.error('Error:', xhr.responseText);
-                        alert('Failed to upload images. Please check the console for details.');
+                        toast.error('Failed to upload images', {
+                            description: 'Please check the console for details.'
+                        });
                         setImagesUploadProgress(0); // Reset progress on error
                         reject(new Error(`Upload failed with status ${xhr.status}`));
                     }
@@ -153,7 +163,9 @@ export default function ImageBrowser() {
 
                 xhr.addEventListener('error', () => {
                     console.error('Error:', xhr.responseText);
-                    alert('Failed to upload images. Please check the console for details.');
+                    toast.error('Failed to upload images', {
+                        description: 'Please check the console for details.'
+                    });
                     setImagesUploadProgress(0); // Reset progress on error
                     reject(new Error('Upload failed'));
                 });
@@ -248,7 +260,7 @@ export default function ImageBrowser() {
     
     const downloadSelectedImages = async () => {
         if (selectedImages.length === 0) {
-            alert("Please select at least one image to download");
+            toast.warning("Please select at least one image to download");
             return;
         }
         
@@ -293,7 +305,7 @@ export default function ImageBrowser() {
     
     const deleteSelectedImages = async () => {
         if (selectedImages.length === 0) {
-            alert("Please select at least one image to delete");
+            toast.warning("Please select at least one image to delete");
             return;
         }
         
