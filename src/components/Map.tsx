@@ -307,8 +307,6 @@ const Map: React.FC<MapProps> = ({ selectedGeojsonFilename }) => {
           paint: {
             'circle-radius': 6,
             'circle-color': '#74BBB2',
-            'circle-stroke-width': 1,
-            'circle-stroke-color': '#ffffff'
           }
         });
 
