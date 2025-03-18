@@ -25,7 +25,9 @@ import {
   Trash as TrashIcon,
   CheckSquare as CheckSquareIcon,
   ChevronRight as ChevronRightIcon,
-  File as FileIcon
+  File as FileIcon,
+  Layers,
+  Mountain
 } from "lucide-react";
 import useSettings from '@/hooks/useSettings';
 import useGeojson from '@/hooks/useGeojson';
@@ -112,6 +114,9 @@ interface ControlNetParameters {
 interface ControlNet {
   type: string;
   model_path: string;
+  flux_model_path?: string; // Added for FLUX support
+  adapter_name?: string; // Added for FLUX support
+  adapter_weight?: number; // Added for FLUX support
   parameters: ControlNetParameters;
   enabled: boolean;
 }
@@ -119,15 +124,17 @@ interface ControlNet {
 interface DiffusionConfig {
   seed: number;
   base_model_id: string;
+  model_type: string; // Added for distinguishing between 'stable-diffusion' and 'flux'
   target_size: number[];
   strength: number;
   guidance_scale: number;
   num_inference_steps: number;
   batch_size: number;
+  max_sequence_length?: number; // Added for FLUX models
   save_control_images: boolean;
   geojson_filename: string | null;
-  selected_images: string[]; // Add new property for selected images
-  multi_gpu: boolean; // Add multi-GPU option
+  selected_images: string[];
+  multi_gpu: boolean;
   controlnets: ControlNet[];
   augmentation_styles: AugmentationStyles;
 }
@@ -144,11 +151,13 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const [config, setConfig] = useState<DiffusionConfig>({
     seed: 42,
     base_model_id: "stable-diffusion-v1-5/stable-diffusion-v1-5",
+    model_type: "stable-diffusion", // Added to fix type error
     target_size: [512, 512],
     strength: 0.5,
     guidance_scale: 10.0,
     num_inference_steps: 100,
     batch_size: 1,
+    max_sequence_length: 256, // Added for FLUX models
     save_control_images: false,
     geojson_filename: selectedGeojsonFilename || selectedGeojsonFilename,
     selected_images: [], // Initialize with empty array
@@ -157,6 +166,9 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       {
         type: "canny",
         model_path: "lllyasviel/sd-controlnet-canny",
+        flux_model_path: "black-forest-labs/FLUX.1-Canny-dev-lora",
+        adapter_name: "canny",
+        adapter_weight: 0.85,
         parameters: {
           low_threshold: 100,
           high_threshold: 200,
@@ -167,6 +179,9 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       {
         type: "depth",
         model_path: "lllyasviel/sd-controlnet-depth",
+        flux_model_path: "black-forest-labs/FLUX.1-Depth-dev-lora",
+        adapter_name: "depth",
+        adapter_weight: 0.85,
         parameters: {
           lower_percentile: 5,
           upper_percentile: 95
@@ -604,8 +619,27 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       setConfig((prevConfig) => {
         const updatedConfig = { ...prevConfig, [property]: value };
         
+        // When model_type is changed to flux, update base_model_id
+        if (property === 'model_type' && value === 'flux') {
+          updatedConfig.base_model_id = "black-forest-labs/FLUX.1-schnell";
+          toast({
+            title: "Model Updated",
+            description: "Changed to FLUX.1 schnell model"
+          });
+        }
+        
+        // When model_type is changed to stable-diffusion, update base_model_id if it's a FLUX model
+        else if (property === 'model_type' && value === 'stable-diffusion' && 
+                 prevConfig.base_model_id.includes('FLUX')) {
+          updatedConfig.base_model_id = "stable-diffusion-v1-5/stable-diffusion-v1-5";
+          toast({
+            title: "Model Updated",
+            description: "Changed to Stable Diffusion model"
+          });
+        }
+        
         // When base model is changed to SD 2.1, update controlnets to compatible versions
-        if (property === 'base_model_id' && value.includes('stable-diffusion-2')) {
+        else if (property === 'base_model_id' && value.includes('stable-diffusion-2')) {
           // SD 2.1 compatible controlnet models
           const sd21ControlnetMap: {[key: string]: string} = {
             'canny': 'thibaud/controlnet-sd21-canny-diffusers',
@@ -633,6 +667,9 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
             title: "ControlNets Updated",
             description: "Updated to SD 2.1 compatible ControlNet models"
           });
+          
+          // Also set model_type to stable-diffusion
+          updatedConfig.model_type = "stable-diffusion";
         }
         
         // When reverting to SD 1.5, update controlnets back to standard versions
@@ -663,6 +700,19 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           toast({
             title: "ControlNets Updated",
             description: "Updated to SD 1.5 compatible ControlNet models"
+          });
+          
+          // Also set model_type to stable-diffusion
+          updatedConfig.model_type = "stable-diffusion";
+        }
+        
+        // When changing to FLUX model
+        else if (property === 'base_model_id' && value.includes('FLUX')) {
+          // Set model_type to flux
+          updatedConfig.model_type = "flux";
+          toast({
+            title: "Model Type Updated",
+            description: "Changed to FLUX model type"
           });
         }
         
@@ -800,6 +850,39 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     }
     
     try {
+      setSelectedTab("logs");
+      setLogMessages([]);
+      seenLogsRef.current.clear();
+      
+      // Create optimized config for backend
+      const optimizedConfig = {
+        ...config,
+        controlnets: config.controlnets.filter(c => c.enabled).map(controlnet => {
+          // For FLUX models, include adapter-specific fields
+          if (config.model_type === 'flux') {
+            return {
+              type: controlnet.type,
+              flux_model_path: controlnet.flux_model_path,
+              adapter_name: controlnet.adapter_name,
+              adapter_weight: controlnet.adapter_weight || 0.85,
+              parameters: controlnet.parameters
+            };
+          }
+          // For standard Stable Diffusion models
+          return {
+            type: controlnet.type,
+            model_path: controlnet.model_path,
+            parameters: controlnet.parameters
+          };
+        }),
+        augmentation_styles: Object.fromEntries(
+          Object.entries(config.augmentation_styles)
+            .filter(([_, styleConfig]) => styleConfig.enabled)
+        )
+      };
+      
+      console.log("Running diffusion with config:", optimizedConfig);
+      
       setIsRunning(true);
       setError(null);
       // Explicitly reset progress to 0 when starting
@@ -834,8 +917,8 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       seenLogsRef.current = new Set<string>(['Starting diffusion process...']);
       
       // Send configuration to backend
-      console.log("Sending configuration:", config);
-      const response = await axios.post(`${apiBaseUrl}/configure-diffusion/`, config);
+      console.log("Sending configuration:", optimizedConfig);
+      const response = await axios.post(`${apiBaseUrl}/configure-diffusion/`, optimizedConfig);
       
       // Add message if it's not a duplicate
       const configSentMsg = 'Configuration sent to server.';
@@ -1770,153 +1853,198 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="seed">Random Seed:</Label>
-                    <Input 
-                      id="seed" 
-                      type="number" 
-                      value={config.seed} 
-                      onChange={(e) => handleConfigChange('seed', parseInt(e.target.value))}
-                    />
-                    <p className="text-sm text-muted-foreground">Use the same seed for reproducible results</p>
+                  {/* First column */}
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="seed">Random Seed:</Label>
+                      <Input 
+                        id="seed" 
+                        type="number" 
+                        value={config.seed} 
+                        onChange={(e) => handleConfigChange('seed', parseInt(e.target.value))}
+                      />
+                      <p className="text-sm text-muted-foreground">Use the same seed for reproducible results</p>
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="model-type">Model Type:</Label>
+                      <Select
+                        value={config.model_type}
+                        onValueChange={(value) => handleConfigChange('model_type', value)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select model type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="stable-diffusion">Stable Diffusion</SelectItem>
+                          <SelectItem value="flux">FLUX.1</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-sm text-muted-foreground">Choose between Stable Diffusion and FLUX models</p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="base-model">Base Model:</Label>
+                      <Select 
+                        value={config.base_model_id} 
+                        onValueChange={(value) => handleConfigChange('base_model_id', value)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select model" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {config.model_type === 'stable-diffusion' ? (
+                            <>
+                              <SelectItem value="stable-diffusion-v1-5/stable-diffusion-v1-5">Stable Diffusion 1.5</SelectItem>
+                              <SelectItem value="stabilityai/stable-diffusion-2-1">Stable Diffusion 2.1</SelectItem>
+                              <SelectItem value="stabilityai/stable-diffusion-xl-base-1.0">Stable Diffusion XL</SelectItem>
+                            </>
+                          ) : (
+                            <>
+                              <SelectItem value="black-forest-labs/FLUX.1-schnell">FLUX.1 schnell</SelectItem>
+                              <SelectItem value="black-forest-labs/FLUX.1-dev">FLUX.1 dev</SelectItem>
+                            </>
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-sm text-muted-foreground">Select the diffusion model to use</p>
+                    </div>
+
+                    {config.model_type === 'flux' && (
+                      <div className="space-y-2">
+                        <Label>Max Sequence Length: {config.max_sequence_length}</Label>
+                        <Slider
+                          min={64}
+                          max={512}
+                          step={16}
+                          value={[config.max_sequence_length || 256]}
+                          onValueChange={([value]) => handleConfigChange('max_sequence_length', value)}
+                        />
+                        <p className="text-sm text-muted-foreground">Maximum sequence length for FLUX models (higher values use more memory)</p>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <Label>Strength: {config.strength.toFixed(2)}</Label>
+                      <Slider 
+                        min={0.1} 
+                        max={1.0} 
+                        step={0.05} 
+                        value={[config.strength]}
+                        onValueChange={([value]) => handleConfigChange('strength', value)} 
+                      />
+                      <p className="text-sm text-muted-foreground">Controls how much the original image is changed</p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Guidance Scale: {config.guidance_scale.toFixed(1)}</Label>
+                      <Slider 
+                        min={1.0} 
+                        max={20.0} 
+                        step={0.5} 
+                        value={[config.guidance_scale]}
+                        onValueChange={([value]) => handleConfigChange('guidance_scale', value)} 
+                      />
+                      <p className="text-sm text-muted-foreground">How closely the image follows the prompt</p>
+                    </div>
                   </div>
                   
-                  <div className="space-y-2">
-                    <Label htmlFor="batch-size">Batch Size:</Label>
-                    <Input 
-                      id="batch-size" 
-                      type="number" 
-                      min={1}
-                      max={4}
-                      value={config.batch_size} 
-                      onChange={(e) => handleConfigChange('batch_size', parseInt(e.target.value))}
-                    />
-                    <p className="text-sm text-muted-foreground">Number of images to process in parallel</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="model">Base Model:</Label>
-                    <Select 
-                      value={config.base_model_id} 
-                      onValueChange={(value) => handleConfigChange('base_model_id', value)}
-                    >
-                      <SelectTrigger id="model">
-                        <SelectValue placeholder="Select model" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="stable-diffusion-v1-5/stable-diffusion-v1-5">
-                          <div className="flex flex-col">
-                            <span>Stable Diffusion v1.5</span>
-                            <span className="text-xs text-muted-foreground">Standard ControlNets (lllyasviel)</span>
-                          </div>
-                        </SelectItem>
-                        <SelectItem value="stabilityai/stable-diffusion-2-1">
-                          <div className="flex flex-col">
-                            <span>Stable Diffusion v2.1</span>
-                            <span className="text-xs text-muted-foreground">Uses SD 2.1 compatible ControlNets</span>
-                          </div>
-                        </SelectItem>
-                        <SelectItem value="CompVis/stable-diffusion-v1-4">
-                          <div className="flex flex-col">
-                            <span>Stable Diffusion v1.4</span>
-                            <span className="text-xs text-muted-foreground">Standard ControlNets (lllyasviel)</span>
-                          </div>
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <Label htmlFor="target-size">Target Size:</Label>
-                    <Select 
-                      value={String(config.target_size[0])} 
-                      onValueChange={(value) => handleConfigChange('target_size', [parseInt(value), parseInt(value)])}
-                    >
-                      <SelectTrigger id="target-size">
-                        <SelectValue placeholder="Select size" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="256">256 x 256</SelectItem>
-                        <SelectItem value="512">512 x 512</SelectItem>
-                        <SelectItem value="768">768 x 768</SelectItem>
-                        <SelectItem value="1024">1024 x 1024</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Strength: {config.strength.toFixed(2)}</Label>
-                    <Slider 
-                      min={0.1} 
-                      max={1.0} 
-                      step={0.05} 
-                      value={[config.strength]}
-                      onValueChange={([value]) => handleConfigChange('strength', value)} 
-                    />
-                    <p className="text-sm text-muted-foreground">Controls how much the original image is changed</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Guidance Scale: {config.guidance_scale.toFixed(1)}</Label>
-                    <Slider 
-                      min={1.0} 
-                      max={20.0} 
-                      step={0.5} 
-                      value={[config.guidance_scale]}
-                      onValueChange={([value]) => handleConfigChange('guidance_scale', value)} 
-                    />
-                    <p className="text-sm text-muted-foreground">How closely the image follows the prompt</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Inference Steps: {config.num_inference_steps}</Label>
-                    <Slider 
-                      min={20} 
-                      max={150} 
-                      step={5} 
-                      value={[config.num_inference_steps]}
-                      onValueChange={([value]) => handleConfigChange('num_inference_steps', value)} 
-                    />
-                    <p className="text-sm text-muted-foreground">More steps = higher quality but slower</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="multi-gpu">Multi-GPU Processing:</Label>
-                      <Switch 
-                        id="multi-gpu"
-                        checked={config.multi_gpu}
-                        onCheckedChange={(value) => handleConfigChange('multi_gpu', value)}
+                  {/* Second column */}
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="batch-size">Batch Size:</Label>
+                      <Input 
+                        id="batch-size" 
+                        type="number" 
+                        min={1}
+                        max={4}
+                        value={config.batch_size} 
+                        onChange={(e) => handleConfigChange('batch_size', parseInt(e.target.value))}
                       />
+                      <p className="text-sm text-muted-foreground">Number of images to process in parallel</p>
                     </div>
-                    <p className="text-sm text-muted-foreground">Enable processing with multiple GPUs if available</p>
-                  </div>
+                    
+                    <div className="space-y-2">
+                      <Label>Target Size:</Label>
+                      <div className="flex space-x-4">
+                        <div className="flex-1">
+                          <Label className="text-xs">Width:</Label>
+                          <Input 
+                            type="number" 
+                            value={config.target_size[0]}
+                            onChange={(e) => {
+                              const newSize = [...config.target_size];
+                              newSize[0] = parseInt(e.target.value);
+                              handleConfigChange('target_size', newSize);
+                            }}
+                          />
+                        </div>
+                        <div className="flex-1">
+                          <Label className="text-xs">Height:</Label>
+                          <Input 
+                            type="number" 
+                            value={config.target_size[1]}
+                            onChange={(e) => {
+                              const newSize = [...config.target_size];
+                              newSize[1] = parseInt(e.target.value);
+                              handleConfigChange('target_size', newSize);
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <p className="text-sm text-muted-foreground">Size of generated images</p>
+                    </div>
 
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="save-control-images">Save Control Images:</Label>
-                      <Switch 
-                        id="save-control-images"
-                        checked={config.save_control_images}
-                        onCheckedChange={(value) => handleConfigChange('save_control_images', value)}
+                    <div className="space-y-2">
+                      <Label>Inference Steps: {config.num_inference_steps}</Label>
+                      <Slider 
+                        min={20} 
+                        max={150} 
+                        step={5} 
+                        value={[config.num_inference_steps]}
+                        onValueChange={([value]) => handleConfigChange('num_inference_steps', value)} 
                       />
+                      <p className="text-sm text-muted-foreground">More steps = higher quality but slower</p>
                     </div>
-                    <p className="text-sm text-muted-foreground">Save control images for debugging</p>
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <Label htmlFor="overwrite">Overwrite:</Label>
-                    <div className="flex items-center h-10">
-                      <Switch 
-                        id="overwrite" 
-                        checked={overwrite}
-                        onCheckedChange={(checked) => setOverwrite(checked)}
-                      />
-                      <Label htmlFor="overwrite" className="ml-2">
-                        {overwrite ? 'Yes' : 'No'}
-                      </Label>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="multi-gpu">Multi-GPU Processing:</Label>
+                        <Switch 
+                          id="multi-gpu"
+                          checked={config.multi_gpu}
+                          onCheckedChange={(value) => handleConfigChange('multi_gpu', value)}
+                        />
+                      </div>
+                      <p className="text-sm text-muted-foreground">Enable processing with multiple GPUs if available</p>
                     </div>
-                    <p className="text-sm text-muted-foreground">Overwrite existing images</p>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="save-control-images">Save Control Images:</Label>
+                        <Switch 
+                          id="save-control-images"
+                          checked={config.save_control_images}
+                          onCheckedChange={(value) => handleConfigChange('save_control_images', value)}
+                        />
+                      </div>
+                      <p className="text-sm text-muted-foreground">Save control images for debugging</p>
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="overwrite">Overwrite:</Label>
+                      <div className="flex items-center h-10">
+                        <Switch 
+                          id="overwrite" 
+                          checked={overwrite}
+                          onCheckedChange={(checked) => setOverwrite(checked)}
+                        />
+                        <Label htmlFor="overwrite" className="ml-2">
+                          {overwrite ? 'Yes' : 'No'}
+                        </Label>
+                      </div>
+                      <p className="text-sm text-muted-foreground">Overwrite existing images</p>
+                    </div>
                   </div>
                 </div>
               </CardContent>
@@ -2060,8 +2188,8 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           <TabsContent value="controlnets" className="mt-0 h-full">
             <Card className="h-full">
               <CardHeader>
-                <CardTitle>ControlNet Models</CardTitle>
-                <CardDescription>Configure ControlNet models for guided image generation.</CardDescription>
+                <CardTitle>ControlNet Configuration</CardTitle>
+                <CardDescription>Configure the ControlNet models used for augmentation.</CardDescription>
               </CardHeader>
               <CardContent>
                 <Accordion type="single" collapsible className="w-full">
@@ -2070,10 +2198,12 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                       <div className="flex items-center justify-between">
                         <AccordionTrigger className="flex-1">
                           <div className="flex items-center">
-                            <span className="capitalize">{controlnet.type} ControlNet</span>
+                            {controlnet.type === 'canny' && <Layers className="h-5 w-5 mr-2" />}
+                            {controlnet.type === 'depth' && <Mountain className="h-5 w-5 mr-2" />}
+                            <span className="capitalize">{controlnet.type}</span>
                           </div>
                         </AccordionTrigger>
-                        <div className="flex items-center px-4">
+                        <div className="flex items-center px-4 space-x-2">
                           <Switch 
                             checked={controlnet.enabled}
                             onCheckedChange={(value) => updateControlnetConfig(index, 'enabled', value)}
@@ -2081,65 +2211,66 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                           />
                         </div>
                       </div>
-                      <AccordionContent>
-                        <div className="space-y-4 pt-2">
+                      <AccordionContent className="pt-2">
+                        <div className="space-y-4">
                           <div className="space-y-2">
-                            <Label htmlFor={`controlnet-${index}-model`}>Model Path:</Label>
-                            <Input
-                              id={`controlnet-${index}-model`}
-                              value={controlnet.model_path}
-                              onChange={(e) => updateControlnetConfig(index, 'model_path', e.target.value)}
-                            />
+                            <Label>Model Type</Label>
+                            <Select
+                              value={controlnet.type}
+                              onValueChange={(value) => updateControlnetConfig(index, 'type', value)}
+                              disabled={config.model_type === 'flux'} // Disable type changing for FLUX models
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select type" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="canny">Canny Edge</SelectItem>
+                                <SelectItem value="depth">Depth</SelectItem>
+                              </SelectContent>
+                            </Select>
                           </div>
-                          
-                          {controlnet.type === 'canny' && (
-                            <div className="space-y-4">
-                              <div>
-                                <Label>Low Threshold: {controlnet.parameters.low_threshold}</Label>
-                                <Slider 
-                                  min={50} 
-                                  max={200} 
-                                  step={5} 
-                                  value={[controlnet.parameters.low_threshold ?? 100]}
-                                  onValueChange={([value]) => updateControlnetParameter(index, 'low_threshold', value)} 
-                                />
-                              </div>
-                              <div>
-                                <Label>High Threshold: {controlnet.parameters.high_threshold}</Label>
-                                <Slider 
-                                  min={100} 
-                                  max={300} 
-                                  step={5} 
-                                  value={[controlnet.parameters.high_threshold ?? 200]}
-                                  onValueChange={([value]) => updateControlnetParameter(index, 'high_threshold', value)} 
-                                />
-                              </div>
+
+                          {config.model_type === 'stable-diffusion' ? (
+                            <div className="space-y-2">
+                              <Label>Model Path</Label>
+                              <Input 
+                                value={controlnet.model_path}
+                                onChange={(e) => updateControlnetConfig(index, 'model_path', e.target.value)}
+                              />
+                              <p className="text-xs text-muted-foreground">Path to the ControlNet model (HuggingFace model ID)</p>
                             </div>
-                          )}
-                          
-                          {controlnet.type === 'depth' && (
-                            <div className="space-y-4">
-                              <div>
-                                <Label>Lower Percentile: {controlnet.parameters.lower_percentile}</Label>
-                                <Slider 
-                                  min={0} 
-                                  max={20} 
-                                  step={1} 
-                                  value={[controlnet.parameters.lower_percentile]}
-                                  onValueChange={([value]) => updateControlnetParameter(index, 'lower_percentile', value)} 
+                          ) : (
+                            <>
+                              <div className="space-y-2">
+                                <Label>FLUX LoRA Path</Label>
+                                <Input 
+                                  value={controlnet.flux_model_path}
+                                  onChange={(e) => updateControlnetConfig(index, 'flux_model_path', e.target.value)}
                                 />
+                                <p className="text-xs text-muted-foreground">Path to the FLUX LoRA adapter (HuggingFace model ID)</p>
                               </div>
-                              <div>
-                                <Label>Upper Percentile: {controlnet.parameters.upper_percentile}</Label>
-                                <Slider 
-                                  min={80} 
-                                  max={100} 
-                                  step={1} 
-                                  value={[controlnet.parameters.upper_percentile]}
-                                  onValueChange={([value]) => updateControlnetParameter(index, 'upper_percentile', value)} 
+                              
+                              <div className="space-y-2">
+                                <Label>Adapter Name</Label>
+                                <Input 
+                                  value={controlnet.adapter_name}
+                                  onChange={(e) => updateControlnetConfig(index, 'adapter_name', e.target.value)}
                                 />
+                                <p className="text-xs text-muted-foreground">Name for the adapter</p>
                               </div>
-                            </div>
+                              
+                              <div className="space-y-2">
+                                <Label>Adapter Weight: {controlnet.adapter_weight?.toFixed(2) || "0.85"}</Label>
+                                <Slider 
+                                  min={0.1} 
+                                  max={1.0} 
+                                  step={0.05} 
+                                  value={[controlnet.adapter_weight || 0.85]}
+                                  onValueChange={([value]) => updateControlnetConfig(index, 'adapter_weight', value)} 
+                                />
+                                <p className="text-xs text-muted-foreground">How strongly to apply the adapter</p>
+                              </div>
+                            </>
                           )}
                         </div>
                       </AccordionContent>
