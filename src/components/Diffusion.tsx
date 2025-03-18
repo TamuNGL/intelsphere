@@ -126,6 +126,7 @@ interface DiffusionConfig {
   save_control_images: boolean;
   geojson_filename: string | null;
   selected_images: string[]; // Add new property for selected images
+  multi_gpu: boolean; // Add multi-GPU option
   controlnets: ControlNet[];
   augmentation_styles: AugmentationStyles;
 }
@@ -150,6 +151,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     save_control_images: false,
     geojson_filename: selectedGeojsonFilename || selectedGeojsonFilename,
     selected_images: [], // Initialize with empty array
+    multi_gpu: true, // Enable multi-GPU by default
     controlnets: [
       {
         type: "canny",
@@ -354,6 +356,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
               batch_size: parsedConfig.batch_size ?? prevConfig.batch_size,
               save_control_images: parsedConfig.save_control_images ?? prevConfig.save_control_images,
               geojson_filename: selectedGeojsonFilename || parsedConfig.geojson_filename || null,
+              multi_gpu: parsedConfig.multi_gpu ?? prevConfig.multi_gpu,
             };
             
             // Handle controlnets separately to ensure proper structure
@@ -1799,16 +1802,25 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="save-control-images">Save Control Images:</Label>
-                    <div className="flex items-center h-10">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="multi-gpu">Multi-GPU Processing:</Label>
                       <Switch 
-                        id="save-control-images" 
-                        checked={config.save_control_images}
-                        onCheckedChange={(checked) => handleConfigChange('save_control_images', checked)}
+                        id="multi-gpu"
+                        checked={config.multi_gpu}
+                        onCheckedChange={(value) => handleConfigChange('multi_gpu', value)}
                       />
-                      <Label htmlFor="save-control-images" className="ml-2">
-                        {config.save_control_images ? 'Yes' : 'No'}
-                      </Label>
+                    </div>
+                    <p className="text-sm text-muted-foreground">Enable processing with multiple GPUs if available</p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="save-control-images">Save Control Images:</Label>
+                      <Switch 
+                        id="save-control-images"
+                        checked={config.save_control_images}
+                        onCheckedChange={(value) => handleConfigChange('save_control_images', value)}
+                      />
                     </div>
                     <p className="text-sm text-muted-foreground">Save control images for debugging</p>
                   </div>
