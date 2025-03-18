@@ -89,6 +89,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from '@/hooks/use-toast';
 
 interface AugmentationStyle {
   prompt: string;
@@ -600,11 +601,73 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         }));
       }
     } else {
-      // Normal handling for other properties
-      setConfig(prevConfig => ({
-        ...prevConfig,
-        [property]: value
-      }));
+      setConfig((prevConfig) => {
+        const updatedConfig = { ...prevConfig, [property]: value };
+        
+        // When base model is changed to SD 2.1, update controlnets to compatible versions
+        if (property === 'base_model_id' && value.includes('stable-diffusion-2')) {
+          // SD 2.1 compatible controlnet models
+          const sd21ControlnetMap: {[key: string]: string} = {
+            'canny': 'thibaud/controlnet-sd21-canny-diffusers',
+            'depth': 'thibaud/controlnet-sd21-depth-diffusers',
+            'normal': 'thibaud/controlnet-sd21-normal-diffusers',
+            'openpose': 'thibaud/controlnet-sd21-openpose-diffusers',
+            'mlsd': 'thibaud/controlnet-sd21-mlsd-diffusers',
+            'scribble': 'thibaud/controlnet-sd21-scribble-diffusers',
+            'seg': 'thibaud/controlnet-sd21-seg-diffusers'
+          };
+          
+          // Update each controlnet model path if we have a SD 2.1 compatible version
+          const updatedControlnets = updatedConfig.controlnets.map((controlnet: ControlNet) => {
+            if (sd21ControlnetMap[controlnet.type]) {
+              return {
+                ...controlnet,
+                model_path: sd21ControlnetMap[controlnet.type]
+              };
+            }
+            return controlnet;
+          });
+          
+          updatedConfig.controlnets = updatedControlnets;
+          toast({
+            title: "ControlNets Updated",
+            description: "Updated to SD 2.1 compatible ControlNet models"
+          });
+        }
+        
+        // When reverting to SD 1.5, update controlnets back to standard versions
+        else if (property === 'base_model_id' && value.includes('stable-diffusion-v1-5')) {
+          // SD 1.5 compatible controlnet models
+          const sd15ControlnetMap: {[key: string]: string} = {
+            'canny': 'lllyasviel/sd-controlnet-canny',
+            'depth': 'lllyasviel/sd-controlnet-depth',
+            'normal': 'lllyasviel/sd-controlnet-normal',
+            'openpose': 'lllyasviel/sd-controlnet-openpose',
+            'mlsd': 'lllyasviel/sd-controlnet-mlsd',
+            'scribble': 'lllyasviel/sd-controlnet-scribble',
+            'seg': 'lllyasviel/sd-controlnet-seg'
+          };
+          
+          // Update each controlnet model path
+          const updatedControlnets = updatedConfig.controlnets.map((controlnet: ControlNet) => {
+            if (sd15ControlnetMap[controlnet.type]) {
+              return {
+                ...controlnet,
+                model_path: sd15ControlnetMap[controlnet.type]
+              };
+            }
+            return controlnet;
+          });
+          
+          updatedConfig.controlnets = updatedControlnets;
+          toast({
+            title: "ControlNets Updated",
+            description: "Updated to SD 1.5 compatible ControlNet models"
+          });
+        }
+        
+        return updatedConfig;
+      });
     }
   };
 
@@ -1741,9 +1804,24 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                         <SelectValue placeholder="Select model" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="stable-diffusion-v1-5/stable-diffusion-v1-5">Stable Diffusion v1.5</SelectItem>
-                        <SelectItem value="stabilityai/stable-diffusion-2-1">Stable Diffusion v2.1</SelectItem>
-                        <SelectItem value="CompVis/stable-diffusion-v1-4">Stable Diffusion v1.4</SelectItem>
+                        <SelectItem value="stable-diffusion-v1-5/stable-diffusion-v1-5">
+                          <div className="flex flex-col">
+                            <span>Stable Diffusion v1.5</span>
+                            <span className="text-xs text-muted-foreground">Standard ControlNets (lllyasviel)</span>
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="stabilityai/stable-diffusion-2-1">
+                          <div className="flex flex-col">
+                            <span>Stable Diffusion v2.1</span>
+                            <span className="text-xs text-muted-foreground">Uses SD 2.1 compatible ControlNets</span>
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="CompVis/stable-diffusion-v1-4">
+                          <div className="flex flex-col">
+                            <span>Stable Diffusion v1.4</span>
+                            <span className="text-xs text-muted-foreground">Standard ControlNets (lllyasviel)</span>
+                          </div>
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
