@@ -862,6 +862,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           if (config.model_type === 'flux') {
             return {
               type: controlnet.type,
+              model_path: controlnet.model_path || "black-forest-labs/FLUX.1-schnell", // Set a default model_path for FLUX
               flux_model_path: controlnet.flux_model_path,
               adapter_name: controlnet.adapter_name,
               adapter_weight: controlnet.adapter_weight || 0.85,
@@ -941,6 +942,15 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         setLogMessages(prev => [...prev, processStartedMsg]);
       }
       
+      // Add model-specific message for FLUX models
+      if (config.model_type === 'flux') {
+        const fluxModelMsg = 'Using FLUX model with automatic fallbacks if controlnet adapters fail.';
+        if (!seenLogsRef.current.has(fluxModelMsg)) {
+          seenLogsRef.current.add(fluxModelMsg);
+          setLogMessages(prev => [...prev, fluxModelMsg]);
+        }
+      }
+      
       // Poll for status updates more frequently for more responsive UI
       const statusInterval = setInterval(async () => {
         try {
@@ -948,235 +958,84 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           const timestamp = Date.now();
           const statusResponse = await axios.get(
             `${apiBaseUrl}/diffusion-status/?nocache=${timestamp}`,
-            { 
-              timeout: 3000,  // Add timeout to prevent hanging
-              headers: {
-                'Cache-Control': 'no-cache',
-                'Pragma': 'no-cache',
-                'Expires': '0',
-              }
-            }
+            { timeout: 5000 } // Add timeout to prevent hanging requests
           );
           
-          const { 
-            progress: backendProgress, 
-            status: backendStatus, 
-            message, 
-            logs,
-            timestamp: serverTimestamp 
-          } = statusResponse.data;
+          const statusData = statusResponse.data;
           
-          console.log(`Status update: Progress=${backendProgress}, Status=${backendStatus}, Message=${message}`);
+          // Update status in state
+          setStatus(statusData.status);
+          setProgress(statusData.progress || 0);
           
-          // Use the backend progress directly if available
-          if (typeof backendProgress === 'number' && !isNaN(backendProgress)) {
-            console.log(`Setting progress to ${backendProgress}% from backend`);
-            setProgress(backendProgress);
-          } else {
-            console.log(`Backend progress not available: ${backendProgress}`);
-          }
-
-          // Update status
-          setStatus(backendStatus);
-          
-          // Parse additional context from message if available
-          if (message) {
-            // Extract current image name if present
-            const imageMatch = message.match(/Image:\s*([^\s,]+)/i);
-            if (imageMatch && imageMatch[1]) {
-              setCurrentImage(imageMatch[1]);
-            }
-            
-            // Extract current style if present
-            const styleMatch = message.match(/Style:\s*['"]?([^\s,'"]+)['"]?/i);
-            if (styleMatch && styleMatch[1]) {
-              setCurrentStyle(styleMatch[1]);
-            }
-            
-            // Extract step progress if present (improved pattern to capture decimal percentages)
-            const stepMatch = message.match(/\[(\d+(?:\.\d+)?)%\]/);
-            if (stepMatch && stepMatch[1]) {
-              const progress = parseFloat(stepMatch[1]);
-              setStepProgress(progress);
-            }
-            
-            // Extract style index and total styles
-            const styleIdxMatch = message.match(/Processing style: .+ - (\d+)\/(\d+)/i);
-            if (styleIdxMatch && styleIdxMatch[1] && styleIdxMatch[2]) {
-              setCurrentStyleIndex(parseInt(styleIdxMatch[1]));
-              setTotalStylesCount(parseInt(styleIdxMatch[2]));
-            }
-            
-            // Extract image index and total images
-            const imageIdxMatch = message.match(/Processing image \[(\d+)\/(\d+)\]/i);
-            if (imageIdxMatch && imageIdxMatch[1] && imageIdxMatch[2]) {
-              setCurrentImageIndex(parseInt(imageIdxMatch[1]));
-              setTotalImagesCount(parseInt(imageIdxMatch[2]));
-            }
-            
-            // Try to determine processing stage
-            if (message.includes("Loading model")) {
-              setProcessingStage("Loading models");
-            } else if (message.includes("Generating control image")) {
-              setProcessingStage("Generating control images");
-            } else if (message.includes("Diffusion in progress")) {
-              setProcessingStage("Running diffusion");
-            } else if (message.includes("SUCCESSFULLY COMPLETED DIFFUSION")) {
-              setProcessingStage("Saving results");
-              // Increment completed tasks when a diffusion completes
-              setTotalTasksCompleted(prev => prev + 1);
+          // Process log messages
+          if (statusData.logs && statusData.logs.length > 0) {
+            for (const logEntry of statusData.logs) {
+              // Extract the message from the log entry (which could be a string or an object)
+              const logMessage = typeof logEntry === 'string' 
+                ? logEntry 
+                : (logEntry.message || JSON.stringify(logEntry));
+              
+              // Process progress from log messages
+              const progressMatch = logMessage.match(/\[(\d+(?:\.\d+)?)%\]/);
+              if (progressMatch && progressMatch[1]) {
+                const stepProgress = parseFloat(progressMatch[1]);
+                setStepProgress(stepProgress);
+              }
+              
+              // Process current style and image from log messages
+              const styleMatch = logMessage.match(/Style: ([^,\s\]]+)/);
+              const imageMatch = logMessage.match(/Image: ([^,\s\]]+)/);
+              
+              if (styleMatch && styleMatch[1]) {
+                setCurrentStyle(styleMatch[1]);
+              }
+              
+              if (imageMatch && imageMatch[1]) {
+                setCurrentImage(imageMatch[1]);
+              }
+              
+              // Use the full logEntry for the log message set to avoid duplicates
+              const logEntryId = typeof logEntry === 'string'
+                ? logEntry
+                : `${logEntry.type || 'info'}-${logEntry.timestamp || Date.now()}-${logEntry.message || ''}`;
+              
+              // Add log message if it's not a duplicate
+              if (!seenLogsRef.current.has(logEntryId)) {
+                seenLogsRef.current.add(logEntryId);
+                setLogMessages(prev => [...prev, logMessage]);
+              }
             }
           }
           
-          // Process logs efficiently if available
-          if (logs && Array.isArray(logs) && logs.length > 0) {
-            const newLogMessages: string[] = [];
-            
-            for (let i = 0; i < logs.length; i++) {
-              const log = logs[i];
-              
-              // Skip if we've already processed this log
-              if (!log || !log.message || seenLogsRef.current.has(log.message)) {
-                continue;
-              }
-              
-              // Add to seen logs
-              seenLogsRef.current.add(log.message);
-              
-              // Add to new messages
-              newLogMessages.push(log.message);
-              
-              // Also extract useful information from the log message
-              const fullMessage = log.message;
-              
-              // Extract step progress if present
-              const stepProgressMatch = fullMessage.match(/\[(\d+(?:\.\d+)?)%\]/);
-              if (stepProgressMatch && stepProgressMatch[1]) {
-                const progress = parseFloat(stepProgressMatch[1]);
-                setStepProgress(progress);
-              }
-              
-              // Extract style index and total styles
-              const styleMatch = fullMessage.match(/Processing style: .+ - (\d+)\/(\d+)/i);
-              if (styleMatch && styleMatch[1] && styleMatch[2]) {
-                setCurrentStyleIndex(parseInt(styleMatch[1]));
-                setTotalStylesCount(parseInt(styleMatch[2]));
-              }
-              
-              // Extract image index and total images
-              const imageIdxMatch = fullMessage.match(/Processing image \[(\d+)\/(\d+)\]/i);
-              if (imageIdxMatch && imageIdxMatch[1] && imageIdxMatch[2]) {
-                setCurrentImageIndex(parseInt(imageIdxMatch[1]));
-                setTotalImagesCount(parseInt(imageIdxMatch[2]));
-              }
-              
-              // Track completed tasks
-              if (fullMessage.includes("SUCCESSFULLY COMPLETED DIFFUSION")) {
-                setTotalTasksCompleted(prev => prev + 1);
-                // Log the updated completion for debugging
-                const updatedCompleted = totalTasksCompleted + 1;
-                console.log(`Task completed! Total completed: ${updatedCompleted}/${totalTasks}`);
-              }
-              
-              // Try to determine processing stage from logs
-              if (fullMessage.includes("Loading models")) {
-                setProcessingStage("Loading models");
-              } else if (fullMessage.includes("Generating control")) {
-                setProcessingStage("Generating control images");
-              } else if (fullMessage.includes("Running diffusion")) {
-                setProcessingStage("Running diffusion");
-              } else if (fullMessage.includes("SUCCESSFULLY COMPLETED")) {
-                setProcessingStage("Saving results");
-              }
-            }
-            
-            // Only update state if we have new messages
-            if (newLogMessages.length > 0) {
-              console.log(`Adding ${newLogMessages.length} new messages to log display`);
-              setLogMessages(prev => [...prev, ...newLogMessages]);
-              
-              // Auto-scroll the log container to the bottom
-              setTimeout(() => {
-                const logContainer = document.getElementById('log-container');
-                if (logContainer) {
-                  logContainer.scrollTop = logContainer.scrollHeight;
-                }
-              }, 50);
-            }
-          }
-          
-          // If backend progress isn't available, calculate a more accurate progress based on completed tasks
-          if (typeof backendProgress !== 'number' || isNaN(backendProgress)) {
-            // Calculate the progress based on completed tasks and current image's diffusion progress
-            if (totalTasks > 0) {
-              // For 2 images and 2 styles (total 4 tasks), each task represents 25% of the total progress
-              // If the first task is at 20% progress, the overall progress should be 5% (20% of 25%)
-              
-              // Calculate which task we're on (0-indexed)
-              // Ensure correct indexing - these should be 0-based for calculations
-              const currentImageIdx = currentImageIndex > 0 ? currentImageIndex - 1 : 0;
-              const currentStyleIdx = currentStyleIndex > 0 ? currentStyleIndex - 1 : 0;
-              
-              // Calculate the current task index (0-indexed)
-              const currentTaskIndex = (currentImageIdx * totalStylesCount) + currentStyleIdx;
-              
-              // Each task represents (1/totalTasks) of the total progress
-              // The weight of each task is (100 / totalTasks) percent
-              const taskWeight = 100.0 / totalTasks;
-              
-              // The progress contribution of the current task is (task_progress * task_weight / 100)
-              const currentTaskContribution = (stepProgress * taskWeight) / 100.0;
-              
-              // The progress contribution of completed tasks - use our totalTasksCompleted counter directly
-              // Important: don't use currentTaskIndex to calculate completed tasks - it can lead to incorrect counting
-              // We simply use the explicit counter that's incremented when tasks are completed
-              const completedTasksContribution = totalTasksCompleted * taskWeight;
-              
-              // Total progress is the sum of these two contributions
-              let totalProgressValue = completedTasksContribution + currentTaskContribution;
-              
-              // Cap at 100% if all tasks are complete
-              if (totalTasksCompleted >= totalTasks) {
-                totalProgressValue = 100;
-              }
-              
-              // Ensure progress doesn't exceed 100% or show 100% prematurely
-              const finalProgress = backendStatus === 'Completed' 
-                ? 100 
-                : Math.min(Math.round(totalProgressValue), 99);
-                
-              // Set the progress
-              setProgress(finalProgress);
-              
-              // Log detailed progress info for debugging
-              console.log(`Progress calculation - ` +
-                `Task: ${currentTaskIndex+1}/${totalTasks}, ` +
-                `Image: ${currentImageIndex}/${totalImagesCount}, ` +
-                `Style: ${currentStyleIndex}/${totalStylesCount}, ` +
-                `Task progress: ${stepProgress}%, Task weight: ${taskWeight.toFixed(1)}%, ` +
-                `Task contribution: ${currentTaskContribution.toFixed(1)}%, ` +
-                `Completed tasks: ${totalTasksCompleted}, Completed contribution: ${completedTasksContribution.toFixed(1)}%, ` +
-                `Overall: ${finalProgress}%`);
-            }
-          }
-          
-          // When the process completes, ensure progress is 100%
-          if (backendStatus === 'Completed') {
-            setProgress(100);
-          }
-          
-          if (backendStatus === 'Completed' || backendStatus === 'Failed') {
-            console.log(`Process ${backendStatus} - clearing interval`);
+          // Check for completion
+          if (statusData.status === 'Completed') {
             clearInterval(statusInterval);
-            if (backendStatus === 'Completed') {
-              // Set progress to 100% only when truly complete
-              setProgress(100);
-              loadAugmentedImages();
-            }
             setIsRunning(false);
+            
+            // Reset all progress tracking variables on completion
+            setCurrentImageIndex(0);
+            setCurrentStyleIndex(0);
+            setTotalImagesCount(0);
+            setTotalStylesCount(0);
+            setTotalTasksCompleted(0);
+            setTotalTasks(0);
+            
+            // Reload augmented images
+            await loadAugmentedImages();
+          } else if (statusData.status === 'Failed') {
+            clearInterval(statusInterval);
+            setIsRunning(false);
+            setError(statusData.error || 'Diffusion process failed');
+            
+            // For FLUX errors, add a helpful message
+            if (config.model_type === 'flux' && statusData.error?.includes('FLUX')) {
+              setError(`FLUX model error: ${statusData.error}. Try running without controlnet adapters.`);
+            }
           }
         } catch (error) {
-          console.error('Error fetching status:', error);
+          console.error("Error fetching diffusion status:", error);
+          // Don't set global error state for polling errors to prevent UI disruption
+          // Just log to console
         }
       }, 300); // Poll more frequently (every 300ms) for more responsive updates
       
@@ -1872,16 +1731,23 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                         value={config.model_type}
                         onValueChange={(value) => handleConfigChange('model_type', value)}
                       >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select model type" />
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select a model type" />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="stable-diffusion">Stable Diffusion</SelectItem>
-                          <SelectItem value="flux">FLUX.1</SelectItem>
+                          <SelectItem value="flux">FLUX</SelectItem>
                         </SelectContent>
                       </Select>
-                      <p className="text-sm text-muted-foreground">Choose between Stable Diffusion and FLUX models</p>
+                      <p className="text-sm text-muted-foreground">Select the diffusion model type</p>
                     </div>
+                    
+                    {config.model_type === 'flux' && (
+                      <div className="rounded-md bg-amber-50 p-3 my-2 border border-amber-200">
+                        <p className="text-sm text-amber-800 mb-1"><span className="font-semibold">Note:</span> FLUX models have automatic fallbacks.</p>
+                        <p className="text-xs text-amber-700">If controlnet adapters fail, the system will fallback to the base FLUX model.</p>
+                      </div>
+                    )}
 
                     <div className="space-y-2">
                       <Label htmlFor="base-model">Base Model:</Label>
