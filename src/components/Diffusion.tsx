@@ -1150,10 +1150,14 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       }
       setLogMessages(prev => [...prev, `Deleted ${selectedAugmentedImages.length} images.`]);
       setSelectedAugmentedImages([]);
-      loadAugmentedImages();
+      await loadAugmentedImages();
+      // Close the confirmation dialog
+      setShowDeleteConfirm({ show: false, style: undefined, filename: undefined });
     } catch (error) {
       console.error('Error deleting images:', error);
       setError('Failed to delete selected images.');
+      // Close the dialog even if there's an error
+      setShowDeleteConfirm({ show: false, style: undefined, filename: undefined });
     }
   };
 
@@ -1430,11 +1434,14 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     try {
       await axios.delete(`${apiBaseUrl}/delete-augmented-image/${style}/${filename}`);
       setLogMessages(prev => [...prev, `Deleted ${filename} from style ${style}.`]);
-      loadAugmentedImages();
-      setShowDeleteConfirm({ show: false });
+      await loadAugmentedImages();
+      // Make sure to reset the confirmation dialog state after deletion
+      setShowDeleteConfirm({ show: false, style: undefined, filename: undefined });
     } catch (error) {
       console.error('Error deleting image:', error);
       setError(`Failed to delete image ${filename}.`);
+      // Make sure to close the dialog even if there's an error
+      setShowDeleteConfirm({ show: false, style: undefined, filename: undefined });
     }
   };
 
@@ -2701,7 +2708,12 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       {/* Delete confirmation dialog */}
       <Dialog 
         open={showDeleteConfirm.show} 
-        onOpenChange={(open) => !open && setShowDeleteConfirm({ show: false })}
+        onOpenChange={(open: boolean) => {
+          if (!open) {
+            // Fully reset the state when dialog is closed
+            setShowDeleteConfirm({ show: false, style: undefined, filename: undefined });
+          }
+        }}
       >
         <DialogContent>
           <DialogHeader>
@@ -2715,7 +2727,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end space-x-2 mt-4">
-            <Button variant="outline" onClick={() => setShowDeleteConfirm({ show: false })}>
+            <Button variant="outline" onClick={() => setShowDeleteConfirm({ show: false, style: undefined, filename: undefined })}>
               Cancel
             </Button>
             <Button 
