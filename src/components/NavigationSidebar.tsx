@@ -120,8 +120,9 @@ export default function NavigationSidebar({
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-lg"
+              className="rounded-lg opacity-40 cursor-not-allowed"
               aria-label="CV Model"
+              disabled
             >
               <Zap className="h-5 w-5" />
             </Button>
@@ -135,8 +136,9 @@ export default function NavigationSidebar({
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-lg"
+              className="rounded-lg opacity-40 cursor-not-allowed"
               aria-label="Classification"
+              disabled
             >
               <ScanEye className="h-5 w-5" />
             </Button>
@@ -167,8 +169,9 @@ export default function NavigationSidebar({
             <Button
               variant="ghost"
               size="icon"
-              className="mt-auto rounded-lg"
+              className="mt-auto rounded-lg opacity-40 cursor-not-allowed"
               aria-label="Account"
+              disabled
             >
               <User className="h-5 w-5" />
             </Button>
