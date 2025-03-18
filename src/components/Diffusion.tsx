@@ -1761,6 +1761,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                         <SelectItem value="256">256 x 256</SelectItem>
                         <SelectItem value="512">512 x 512</SelectItem>
                         <SelectItem value="768">768 x 768</SelectItem>
+                        <SelectItem value="1024">1024 x 1024</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
