@@ -166,7 +166,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       {
         type: "canny",
         model_path: "lllyasviel/sd-controlnet-canny",
-        flux_model_path: "black-forest-labs/FLUX.1-Canny-dev-lora",
+        flux_model_path: "black-forest-labs/FLUX.1-Canny-dev",
         adapter_name: "canny",
         adapter_weight: 0.85,
         parameters: {
@@ -179,9 +179,6 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       {
         type: "depth",
         model_path: "lllyasviel/sd-controlnet-depth",
-        flux_model_path: "black-forest-labs/FLUX.1-Depth-dev-lora",
-        adapter_name: "depth",
-        adapter_weight: 0.85,
         parameters: {
           lower_percentile: 5,
           upper_percentile: 95
@@ -619,38 +616,31 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       setConfig((prevConfig) => {
         const updatedConfig = { ...prevConfig, [property]: value };
         
-        // When model_type is changed to flux, update base_model_id and controlnet adapters
+        // When model_type is changed to flux, update base_model_id and controlnet settings
         if (property === 'model_type' && value === 'flux') {
-          updatedConfig.base_model_id = "black-forest-labs/FLUX.1-schnell";
+          // For FLUX.1-Canny-dev, we directly use the model without base model + adapters
+          updatedConfig.base_model_id = "black-forest-labs/FLUX.1-Canny-dev";
           
-          // Set the correct adapter names and flux model paths for each controlnet
-          const fluxAdapterMap: {[key: string]: {adapter_name: string, flux_model_path: string}} = {
-            'canny': {
-              adapter_name: 'canny',
-              flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev-lora'
-            },
-            'depth': {
-              adapter_name: 'depth',
-              flux_model_path: 'black-forest-labs/FLUX.1-Depth-dev-lora'
-            }
-          };
-          
-          // Update each controlnet with FLUX adapter info
+          // Update controlnets to ensure only Canny is enabled for FLUX
           updatedConfig.controlnets = updatedConfig.controlnets.map((controlnet: ControlNet) => {
-            if (fluxAdapterMap[controlnet.type]) {
+            if (controlnet.type === 'canny') {
               return {
                 ...controlnet,
-                adapter_name: fluxAdapterMap[controlnet.type].adapter_name,
-                flux_model_path: fluxAdapterMap[controlnet.type].flux_model_path,
-                adapter_weight: 0.85 // Default adapter weight
+                flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev',
+                enabled: true
+              };
+            } else {
+              // Disable other controlnets for FLUX
+              return {
+                ...controlnet,
+                enabled: false
               };
             }
-            return controlnet;
           });
           
           toast({
             title: "Model Updated",
-            description: "Changed to FLUX.1 schnell model with appropriate adapters"
+            description: "Changed to FLUX.1-Canny-dev model"
           });
         }
         
@@ -737,29 +727,21 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           // Set model_type to flux
           updatedConfig.model_type = "flux";
           
-          // Set the correct adapter names and flux model paths for each controlnet
-          const fluxAdapterMap: {[key: string]: {adapter_name: string, flux_model_path: string}} = {
-            'canny': {
-              adapter_name: 'canny',
-              flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev-lora'
-            },
-            'depth': {
-              adapter_name: 'depth',
-              flux_model_path: 'black-forest-labs/FLUX.1-Depth-dev-lora'
-            }
-          };
-          
-          // Update each controlnet with FLUX adapter info
+          // Update controlnets - only enable canny for FLUX
           updatedConfig.controlnets = updatedConfig.controlnets.map((controlnet: ControlNet) => {
-            if (fluxAdapterMap[controlnet.type]) {
+            if (controlnet.type === 'canny') {
               return {
                 ...controlnet,
-                adapter_name: fluxAdapterMap[controlnet.type].adapter_name,
-                flux_model_path: fluxAdapterMap[controlnet.type].flux_model_path,
-                adapter_weight: 0.85 // Default adapter weight
+                flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev',
+                enabled: true
+              };
+            } else {
+              // Disable non-canny controlnets for FLUX
+              return {
+                ...controlnet,
+                enabled: false
               };
             }
-            return controlnet;
           });
           
           toast({
@@ -912,7 +894,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         const fluxAdapterMap: {[key: string]: {adapter_name: string, flux_model_path: string}} = {
           'canny': {
             adapter_name: 'canny',
-            flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev-lora'
+            flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev'
           },
           'depth': {
             adapter_name: 'depth',
@@ -1843,8 +1825,8 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                     
                     {config.model_type === 'flux' && (
                       <div className="rounded-md bg-amber-50 p-3 my-2 border border-amber-200">
-                        <p className="text-sm text-amber-800 mb-1"><span className="font-semibold">Note:</span> FLUX models have automatic fallbacks.</p>
-                        <p className="text-xs text-amber-700">If controlnet adapters fail, the system will fallback to the base FLUX model.</p>
+                        <p className="text-sm text-amber-800 mb-1"><span className="font-semibold">Note:</span> Using FLUX.1-Canny-dev model.</p>
+                        <p className="text-xs text-amber-700">This model includes built-in Canny edge detection support.</p>
                       </div>
                     )}
 
@@ -1866,8 +1848,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                             </>
                           ) : (
                             <>
-                              <SelectItem value="black-forest-labs/FLUX.1-schnell">FLUX.1 schnell</SelectItem>
-                              <SelectItem value="black-forest-labs/FLUX.1-dev">FLUX.1 dev</SelectItem>
+                              <SelectItem value="black-forest-labs/FLUX.1-Canny-dev">FLUX.1 Canny</SelectItem>
                             </>
                           )}
                         </SelectContent>
@@ -2207,33 +2188,13 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                           ) : (
                             <>
                               <div className="space-y-2">
-                                <Label>FLUX LoRA Path</Label>
+                                <Label>FLUX Model Path</Label>
                                 <Input 
                                   value={controlnet.flux_model_path}
                                   onChange={(e) => updateControlnetConfig(index, 'flux_model_path', e.target.value)}
+                                  disabled={controlnet.type !== 'canny'} // Only allow editing for canny type
                                 />
-                                <p className="text-xs text-muted-foreground">Path to the FLUX LoRA adapter (HuggingFace model ID)</p>
-                              </div>
-                              
-                              <div className="space-y-2">
-                                <Label>Adapter Name</Label>
-                                <Input 
-                                  value={controlnet.adapter_name}
-                                  onChange={(e) => updateControlnetConfig(index, 'adapter_name', e.target.value)}
-                                />
-                                <p className="text-xs text-muted-foreground">Name for the adapter</p>
-                              </div>
-                              
-                              <div className="space-y-2">
-                                <Label>Adapter Weight: {controlnet.adapter_weight?.toFixed(2) || "0.85"}</Label>
-                                <Slider 
-                                  min={0.1} 
-                                  max={1.0} 
-                                  step={0.05} 
-                                  value={[controlnet.adapter_weight || 0.85]}
-                                  onValueChange={([value]) => updateControlnetConfig(index, 'adapter_weight', value)} 
-                                />
-                                <p className="text-xs text-muted-foreground">How strongly to apply the adapter</p>
+                                <p className="text-xs text-muted-foreground">Path to the FLUX Canny model (HuggingFace model ID)</p>
                               </div>
                             </>
                           )}
