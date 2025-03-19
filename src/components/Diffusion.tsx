@@ -619,12 +619,38 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       setConfig((prevConfig) => {
         const updatedConfig = { ...prevConfig, [property]: value };
         
-        // When model_type is changed to flux, update base_model_id
+        // When model_type is changed to flux, update base_model_id and controlnet adapters
         if (property === 'model_type' && value === 'flux') {
           updatedConfig.base_model_id = "black-forest-labs/FLUX.1-schnell";
+          
+          // Set the correct adapter names and flux model paths for each controlnet
+          const fluxAdapterMap: {[key: string]: {adapter_name: string, flux_model_path: string}} = {
+            'canny': {
+              adapter_name: 'canny',
+              flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev-lora'
+            },
+            'depth': {
+              adapter_name: 'depth',
+              flux_model_path: 'black-forest-labs/FLUX.1-Depth-dev-lora'
+            }
+          };
+          
+          // Update each controlnet with FLUX adapter info
+          updatedConfig.controlnets = updatedConfig.controlnets.map((controlnet: ControlNet) => {
+            if (fluxAdapterMap[controlnet.type]) {
+              return {
+                ...controlnet,
+                adapter_name: fluxAdapterMap[controlnet.type].adapter_name,
+                flux_model_path: fluxAdapterMap[controlnet.type].flux_model_path,
+                adapter_weight: 0.85 // Default adapter weight
+              };
+            }
+            return controlnet;
+          });
+          
           toast({
             title: "Model Updated",
-            description: "Changed to FLUX.1 schnell model"
+            description: "Changed to FLUX.1 schnell model with appropriate adapters"
           });
         }
         
@@ -710,9 +736,35 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         else if (property === 'base_model_id' && value.includes('FLUX')) {
           // Set model_type to flux
           updatedConfig.model_type = "flux";
+          
+          // Set the correct adapter names and flux model paths for each controlnet
+          const fluxAdapterMap: {[key: string]: {adapter_name: string, flux_model_path: string}} = {
+            'canny': {
+              adapter_name: 'canny',
+              flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev-lora'
+            },
+            'depth': {
+              adapter_name: 'depth',
+              flux_model_path: 'black-forest-labs/FLUX.1-Depth-dev-lora'
+            }
+          };
+          
+          // Update each controlnet with FLUX adapter info
+          updatedConfig.controlnets = updatedConfig.controlnets.map((controlnet: ControlNet) => {
+            if (fluxAdapterMap[controlnet.type]) {
+              return {
+                ...controlnet,
+                adapter_name: fluxAdapterMap[controlnet.type].adapter_name,
+                flux_model_path: fluxAdapterMap[controlnet.type].flux_model_path,
+                adapter_weight: 0.85 // Default adapter weight
+              };
+            }
+            return controlnet;
+          });
+          
           toast({
             title: "Model Type Updated",
-            description: "Changed to FLUX model type"
+            description: "Changed to FLUX model type with appropriate adapters"
           });
         }
         
@@ -847,6 +899,53 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     if (config.selected_images.length === 0) {
       setError("Please select at least one image to augment");
       return;
+    }
+    
+    // Validate FLUX adapter settings if using FLUX model
+    if (config.model_type === 'flux') {
+      const missingAdapterSettings = config.controlnets
+        .filter(c => c.enabled)
+        .some(c => !c.adapter_name || !c.flux_model_path);
+      
+      if (missingAdapterSettings) {
+        // Set default adapter values based on controlnet type
+        const fluxAdapterMap: {[key: string]: {adapter_name: string, flux_model_path: string}} = {
+          'canny': {
+            adapter_name: 'canny',
+            flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev-lora'
+          },
+          'depth': {
+            adapter_name: 'depth',
+            flux_model_path: 'black-forest-labs/FLUX.1-Depth-dev-lora'
+          }
+        };
+        
+        // Update config with default values for any missing settings
+        setConfig(prevConfig => {
+          const updatedControlnets = prevConfig.controlnets.map(controlnet => {
+            if (controlnet.enabled && (!controlnet.adapter_name || !controlnet.flux_model_path) && fluxAdapterMap[controlnet.type]) {
+              return {
+                ...controlnet,
+                adapter_name: fluxAdapterMap[controlnet.type].adapter_name,
+                flux_model_path: fluxAdapterMap[controlnet.type].flux_model_path,
+                adapter_weight: controlnet.adapter_weight || 0.85
+              };
+            }
+            return controlnet;
+          });
+          
+          return {
+            ...prevConfig,
+            controlnets: updatedControlnets
+          };
+        });
+        
+        toast({
+          title: "FLUX Adapters Updated",
+          description: "Missing adapter settings have been automatically configured",
+          variant: "default"
+        });
+      }
     }
     
     try {
