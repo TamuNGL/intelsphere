@@ -1,7 +1,7 @@
 # Intelsphere - Satellite Image Preprocessor UI
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Next.js-15.1-black" alt="Next.js 15.2">
+  <img src="https://img.shields.io/badge/Next.js-15.2-black" alt="Next.js 15.2">
   <img src="https://img.shields.io/badge/React-18.3-blue" alt="React 18.3">
   <img src="https://img.shields.io/badge/TypeScript-5.7-blue" alt="TypeScript 5.7">
   <img src="https://img.shields.io/badge/Tailwind-3.4-blue" alt="Tailwind 3.4">
