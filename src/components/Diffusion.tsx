@@ -27,7 +27,8 @@ import {
   ChevronRight as ChevronRightIcon,
   File as FileIcon,
   Layers,
-  Mountain
+  Mountain,
+  StopCircle
 } from "lucide-react";
 import useSettings from '@/hooks/useSettings';
 import useGeojson from '@/hooks/useGeojson';
@@ -1112,6 +1113,20 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
             if (config.model_type === 'flux' && statusData.error?.includes('FLUX')) {
               setError(`FLUX model error: ${statusData.error}. Try running without controlnet adapters.`);
             }
+          } else if (statusData.status === 'Stopped') {
+            // Handle the stopped state
+            clearInterval(statusInterval);
+            setIsRunning(false);
+            
+            // Add a message to logs if not already present
+            const stoppedMsg = 'Diffusion process was stopped';
+            if (!seenLogsRef.current.has(stoppedMsg)) {
+              seenLogsRef.current.add(stoppedMsg);
+              setLogMessages(prev => [...prev, stoppedMsg]);
+            }
+            
+            // Reload augmented images in case any were completed before stopping
+            await loadAugmentedImages();
           }
         } catch (error) {
           console.error("Error fetching diffusion status:", error);
@@ -1124,6 +1139,29 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       console.error('Error running diffusion:', error);
       setError('Failed to run diffusion. Check the console for details.');
       setIsRunning(false);
+    }
+  };
+
+  // Function to stop the diffusion process
+  const stopDiffusion = async () => {
+    try {
+      setLogMessages(prev => [...prev, 'Stopping diffusion process...']);
+      
+      // Call the stop endpoint
+      const response = await axios.post(`${apiBaseUrl}/stop-diffusion/`);
+      
+      // No need to set isRunning to false here - we'll let the status polling detect the stop
+      setStatus('Stopping...');
+      
+      // Add a message to logs
+      const stopRequestedMsg = 'Stop request sent to server. Waiting for process to terminate...';
+      if (!seenLogsRef.current.has(stopRequestedMsg)) {
+        seenLogsRef.current.add(stopRequestedMsg);
+        setLogMessages(prev => [...prev, stopRequestedMsg]);
+      }
+    } catch (error) {
+      console.error('Error stopping diffusion:', error);
+      setError('Failed to stop diffusion process');
     }
   };
 
@@ -1690,29 +1728,27 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                   <span>Overall progress:</span>
                   <span>{progress}%</span>
                 </div>
-                
-                {/* Current message */}
-                {logMessages.length > 0 && (
-                  <div className="col-span-2 truncate">
-                    {logMessages[logMessages.length - 1]}
-                  </div>
-                )}
               </div>
             </div>
           )}
-          <Button 
-            onClick={runDiffusion} 
-            disabled={isRunning || !config.geojson_filename}
-          >
-            {isRunning ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Running...
-              </>
-            ) : (
-              <>Run Diffusion</>
-            )}
-          </Button>
+          
+          {isRunning ? (
+            <Button 
+              variant="destructive" 
+              onClick={stopDiffusion}
+              className="flex items-center gap-2"
+            >
+              <StopCircle className="h-4 w-4" />
+              Stop
+            </Button>
+          ) : (
+            <Button 
+              onClick={runDiffusion} 
+              disabled={!config.geojson_filename}
+            >
+              Run Diffusion
+            </Button>
+          )}
         </div>
       </div>
       
