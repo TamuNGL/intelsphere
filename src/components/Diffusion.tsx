@@ -28,7 +28,8 @@ import {
   File as FileIcon,
   Layers,
   Mountain,
-  StopCircle
+  StopCircle,
+  Info as InfoIcon
 } from "lucide-react";
 import useSettings from '@/hooks/useSettings';
 import useGeojson from '@/hooks/useGeojson';
@@ -874,11 +875,8 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Function to run the diffusion process
   const runDiffusion = async () => {
-    if (!config.geojson_filename) {
-      setError("Please select a GeoJSON file first");
-      return;
-    }
-
+    // GeoJSON is now optional, so remove this validation
+    
     if (config.selected_images.length === 0) {
       setError("Please select at least one image to augment");
       return;
@@ -1744,7 +1742,6 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           ) : (
             <Button 
               onClick={runDiffusion} 
-              disabled={!config.geojson_filename}
             >
               Run Diffusion
             </Button>
@@ -1759,11 +1756,11 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         </div>
       )}
       
-      {!selectedGeojsonFilename && (
-        <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-700 px-4 py-3 rounded">
+      {config.geojson_filename === null && (
+        <div className="mb-4 bg-blue-50 border border-blue-200 text-blue-700 px-4 py-3 rounded">
           <div className="flex">
-            <AlertTriangle className="h-5 w-5 mr-2" />
-            <p>Please select a GeoJSON file first before running the diffusion process.</p>
+            <InfoIcon className="h-5 w-5 mr-2" />
+            <p>Running without a GeoJSON file. Generated images will not have geographic metadata.</p>
           </div>
         </div>
       )}
@@ -1790,16 +1787,17 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                 <div className="space-y-2 pb-4 border-b mb-2">
                   <Label htmlFor="geojson-file" className="flex items-center">
                     <FileJson className="mr-2 h-4 w-4" />
-                    GeoJSON File:
+                    GeoJSON File (Optional):
                   </Label>
                   <Select 
                     value={config.geojson_filename || "none"}
                     onValueChange={(value) => handleConfigChange('geojson_filename', value === "none" ? null : value)}
                   >
                     <SelectTrigger id="geojson-file" className="w-full">
-                      <SelectValue placeholder="Select GeoJSON file" />
+                      <SelectValue placeholder="Select GeoJSON file (optional)" />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="none">None (No geographic metadata)</SelectItem>
                       {geojsonFilesList.length === 0 ? (
                         <SelectItem value="none">No GeoJSON files available</SelectItem>
                       ) : (
@@ -1824,7 +1822,10 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                     >
                       {isLoadingGeojsonFiles ? 'Loading...' : 'Refresh list'}
                     </Button>
-                    {geojsonFilesList.length === 0 && " No GeoJSON files found. Please upload one first."}
+                    {geojsonFilesList.length === 0 && " No GeoJSON files found. You can proceed without one or upload one first."}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    A GeoJSON file provides geographic metadata for images. Select "None" if you don't need to preserve geographic information.
                   </p>
                 </div>
                 

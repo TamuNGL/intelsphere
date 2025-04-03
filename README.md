@@ -244,9 +244,10 @@ This application serves as an essential tool for remote sensing professionals, G
 ### AI Augmentation
 1. Navigate to the Model-based Augmentation tab
 2. Select source images for augmentation
-3. Configure model parameters (Stable Diffusion or FLUX)
-4. Generate synthetic variations of satellite imagery
-5. Save successful generations to the database
+3. (Optional) Select a GeoJSON file to preserve geographic metadata
+4. Configure model parameters (Stable Diffusion or FLUX)
+5. Generate synthetic variations of satellite imagery
+6. Save successful generations to the database
 
 ## Backend Integration
 Intelsphere is designed to integrate with the Satellite Image Preprocessor backend API. The communication happens through RESTful endpoints for various operations:
