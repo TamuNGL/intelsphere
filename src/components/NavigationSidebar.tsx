@@ -67,14 +67,14 @@ export default function NavigationSidebar({
               variant="ghost"
               size="icon"
               className={`rounded-lg ${activeTab === "diffusion" ? "bg-muted" : ""}`}
-              aria-label="Diffusion-based Augmentation"
+              aria-label="Model-based Augmentation"
               onClick={() => { setActiveTab("diffusion"); toggleSidebarExternally(); }}
             >
               <Layers className="h-5 w-5" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={5}>
-          Diffusion-based Augmentation
+            Model-based Augmentation
           </TooltipContent>
         </Tooltip>
         <Tooltip>

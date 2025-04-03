@@ -1653,7 +1653,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   return (
     <div className="w-full p-4">
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold">Diffusion-based Image Augmentation</h2>
+        <h2 className="text-2xl font-bold">Model-based Image Augmentation</h2>
         
         <div className="flex items-center space-x-4">
           {isRunning && (
