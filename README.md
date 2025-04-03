@@ -46,7 +46,7 @@ This application serves as an essential tool for remote sensing professionals, G
 - Batch processing with customizable execution parameters
 
 ### AI-Powered Image Augmentation
-- Integration with Stable Diffusion models for advanced image augmentation
+- Integration with various AI models (Stable Diffusion and FLUX) for advanced image augmentation
 - Controllable generation parameters for creating synthetic satellite imagery
 - Style transfer between different imaging modalities
 - Atmospheric condition simulation (clouds, haze, shadows)
@@ -91,7 +91,7 @@ This application serves as an essential tool for remote sensing professionals, G
 - **ImageBrowser**: Manages the browsing, filtering, and selection of satellite images
 - **GeojsonBrowser**: Handles GeoJSON file management and visualization
 - **TransformationOptions**: Configures image preprocessing parameters
-- **Diffusion**: Controls AI-based image augmentation with Stable Diffusion
+- **Diffusion**: Controls AI-based model augmentation (Stable Diffusion and FLUX)
 - **Map**: Provides interactive geospatial visualization
 - **ClassDistribution**: Visualizes dataset class balance and statistics
 - **ImageVisualization**: Enables detailed image inspection and comparison
@@ -242,9 +242,9 @@ This application serves as an essential tool for remote sensing professionals, G
 4. Interact with objects on the map for detailed information
 
 ### AI Augmentation
-1. Navigate to the Diffusion tab
+1. Navigate to the Model-based Augmentation tab
 2. Select source images for augmentation
-3. Configure Stable Diffusion parameters
+3. Configure model parameters (Stable Diffusion or FLUX)
 4. Generate synthetic variations of satellite imagery
 5. Save successful generations to the database
 
@@ -254,7 +254,7 @@ Intelsphere is designed to integrate with the Satellite Image Preprocessor backe
 - `/api/images`: Image upload and management
 - `/api/geojson`: GeoJSON file operations
 - `/api/preprocess`: Preprocessing pipeline execution
-- `/api/diffusion`: AI-based image augmentation
+- `/api/diffusion`: Model-based image augmentation
 - `/api/statistics`: Dataset analytics and statistics
 
 For information on setting up the backend, refer to the Satellite Image Preprocessor documentation.
