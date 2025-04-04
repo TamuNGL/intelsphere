@@ -204,7 +204,7 @@ This application serves as an essential tool for remote sensing professionals, G
    docker build -t intelsphere .
    
    # Run the container
-   docker run -p 3000:3000 intelsphere
+   docker run --name intelsphere -p 3000:3000 intelsphere
    ```
 
 2. Using Docker Compose
