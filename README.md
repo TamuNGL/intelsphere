@@ -196,6 +196,25 @@ This application serves as an essential tool for remote sensing professionals, G
 
 3. For containerized deployment, a Dockerfile is available in the repository
 
+### Docker Deployment
+
+1. Using Docker
+   ```bash
+   # Build the Docker image
+   docker build -t intelsphere .
+   
+   # Run the container
+   docker run -p 3000:3000 intelsphere
+   ```
+
+2. Using Docker Compose
+   ```bash
+   # Build and run with Docker Compose
+   docker-compose up -d
+   ```
+
+3. Access the application at `http://localhost:3000`
+
 ## Usage Guide
 
 ### First-Time Setup
