@@ -1923,7 +1923,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                       <Label>Guidance Scale: {config.guidance_scale.toFixed(1)}</Label>
                       <Slider 
                         min={1.0} 
-                        max={20.0} 
+                        max={50.0} 
                         step={0.5} 
                         value={[config.guidance_scale]}
                         onValueChange={([value]) => handleConfigChange('guidance_scale', value)} 
