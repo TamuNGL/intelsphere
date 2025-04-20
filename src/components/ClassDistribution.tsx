@@ -3,7 +3,7 @@
 import { TrendingUp, FileJson } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis } from "recharts"
 import { useState, useEffect, useRef, useCallback } from "react"
-import { API_BASE_URL } from "../constants"
+import useSettings from "@/hooks/useSettings"
 import useGeojson from '@/hooks/useGeojson';
 import axios from 'axios';
 
@@ -36,6 +36,7 @@ export const ClassDistribution = ({ selectedGeojsonFilename }: { selectedGeojson
   const [error, setError] = useState<string | null>(null);
   const { geojsonFilesList, fetchGeojsonFilesList, isLoadingGeojsonFiles } = useGeojson();
   const [localSelectedFile, setLocalSelectedFile] = useState<string | null>(selectedGeojsonFilename);
+  const { apiBaseUrl } = useSettings();
   
   // Use refs to track if we've already made the initial API calls
   const initialFetchDone = useRef<boolean>(false);
@@ -66,7 +67,7 @@ export const ClassDistribution = ({ selectedGeojsonFilename }: { selectedGeojson
       setIsLoading(true);
       setError(null);
       
-      const response = await axios.get(`${API_BASE_URL}/static/geojson/${filename}`);
+      const response = await axios.get(`${apiBaseUrl}/static/geojson/${filename}`);
       const data = response.data;
       
       if (data && data.features) {
