@@ -457,8 +457,12 @@ function SatelliteImagePreprocessorInner() {
             {activeTabState === "visualization" && (
               <>
                 <div className="p-4">
-                  <DatasetStatistics />
-                  <ClassDistribution selectedGeojsonFilename={geojson.selectedGeojsonFilename}/>
+                  <div className="mb-6">
+                    <DatasetStatistics />
+                  </div>
+                  <div className="mb-6">
+                    <ClassDistribution selectedGeojsonFilename={geojson.selectedGeojsonFilename}/>
+                  </div>
                   <ImageVisualization 
                     selectedGeojsonFilename={geojson.selectedGeojsonFilename} 
                     selectedImageFilename={selectedImageId} 
