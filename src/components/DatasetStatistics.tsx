@@ -136,6 +136,7 @@ interface PreprocessingStats {
   annotation_coverage_ratio?: string;
   annotation_coverage_ratio_value?: number;
   avg_bboxes_per_annotated_image?: number;
+  selected_file_images_referenced?: number;
 }
 
 // Interface for pie chart data items
@@ -216,6 +217,9 @@ export function DatasetStatistics() {
   // Simple cache mechanism for GeoJSON data to prevent redundant fetches
   const geojsonCache = useMemo(() => new Map<string, any>(), [])
   
+  // State for selecting image type for coverage calculation
+  const [coverageImageType, setCoverageImageType] = useState<'original' | 'preprocessed' | 'augmented'>('original');
+
   // Fetch comprehensive statistics about the datasets
   const fetchStats = useCallback(async () => {
     setIsLoading(true)
@@ -224,6 +228,9 @@ export function DatasetStatistics() {
     
     // Clear cache on refresh to get latest data
     geojsonCache.clear()
+    
+    // Clear previous distribution data at the start
+    setTypeDistribution([]) 
     
     try {
       // Fetch all datasets to compute statistics
@@ -243,7 +250,7 @@ export function DatasetStatistics() {
       ])
       
       // Load and analyze GeoJSON files for real statistics
-      const typeDistributionCount: Record<string, number> = {}
+      let typeDistributionCount: Record<string, number> = {}
       let totalFeatures = 0
       let totalBoundingBoxes = 0
       let imageIdsInGeojson = new Set<string>()
@@ -321,7 +328,7 @@ export function DatasetStatistics() {
       // Add "Other" category if there are more
       if (Object.keys(typeDistributionCount).length > 5) {
         const otherCount = Object.entries(typeDistributionCount)
-          .sort((a, b) => b[1] - a[1])
+          .sort((a, b) => b[1] - a[1]) // Sort by count descending
           .slice(5)
           .reduce((sum, [_, count]) => sum + count, 0)
         
@@ -330,7 +337,31 @@ export function DatasetStatistics() {
         }
       }
       
-      setTypeDistribution(typeDistributionData)
+      if (selectedGeojsonFilename) {
+        try {
+          let selectedGeojsonData = geojsonCache.get(selectedGeojsonFilename);
+          if (!selectedGeojsonData) {
+             const response = await axios.get(`${apiBaseUrl}/static/geojson/${selectedGeojsonFilename}`);
+             selectedGeojsonData = response.data;
+             geojsonCache.set(selectedGeojsonFilename, selectedGeojsonData); // Cache it
+          }
+          if (selectedGeojsonData && selectedGeojsonData.features && Array.isArray(selectedGeojsonData.features)) {
+            selectedGeojsonData.features.forEach((feature: any) => {
+              if (feature.properties) {
+                if (feature.properties.image_id) {
+                  imageIdsInGeojson.add(feature.properties.image_id);
+                }
+                if (feature.properties.bounds_imcoords) {
+                  totalBoundingBoxes++;
+                }
+              }
+            });
+          }
+        } catch (error) {
+           console.error(`Error loading selected GeoJSON ${selectedGeojsonFilename} for coverage stats:`, error);
+           // Set specific error state if desired
+        }
+      } // If no file selected, counts remain 0, leading to 0% coverage
       
       // Compute basic statistics from available data
       const totalOriginalSize = allOriginalImages.reduce((total: number, img: UploadedImage) => total + img.file_size, 0)
@@ -372,21 +403,82 @@ export function DatasetStatistics() {
         unique_images_referenced: imageIdsInGeojson.size
       }
       
-      // --- Corrected Coverage Ratio Calculation ---
-      const annotationCoverageRatioValue = allOriginalImages.length > 0 
-          ? Math.min(100, (imageIdsInGeojson.size / allOriginalImages.length) * 100) // Cap at 100%
-          : 0
-          
-      const avgBBoxesPerAnnotatedImage = imageIdsInGeojson.size > 0 
-          ? totalBoundingBoxes / imageIdsInGeojson.size
-          : 0
-          
-      const preprocessingStats: PreprocessingStats = {
-        total_bounding_boxes: totalBoundingBoxes, // Consider removing duplication
-        annotation_coverage_ratio: annotationCoverageRatioValue.toFixed(1) + '%',
-        annotation_coverage_ratio_value: annotationCoverageRatioValue,
-        avg_bboxes_per_annotated_image: avgBBoxesPerAnnotatedImage
+      // --- Calculate Annotation Coverage based on Selected Image Type AND Selected GeoJSON --- 
+      let selectedFileImageIds = new Set<string>();
+      let selectedFileTotalBoundingBoxes = 0;
+
+      // Process the *selected* GeoJSON file for coverage-specific stats
+      if (selectedGeojsonFilename) {
+        try {
+          // Attempt to get data from cache first
+          let selectedGeojsonData = geojsonCache.get(selectedGeojsonFilename);
+          // If not cached, fetch it
+          if (!selectedGeojsonData) {
+             const response = await axios.get(`${apiBaseUrl}/static/geojson/${selectedGeojsonFilename}`);
+             selectedGeojsonData = response.data;
+             geojsonCache.set(selectedGeojsonFilename, selectedGeojsonData); // Cache the fetched data
+          }
+          // If data exists (either fetched or cached), process its features
+          if (selectedGeojsonData && selectedGeojsonData.features && Array.isArray(selectedGeojsonData.features)) {
+            selectedGeojsonData.features.forEach((feature: any) => {
+              if (feature.properties) {
+                // Count unique image IDs referenced in this specific file
+                if (feature.properties.image_id) {
+                  selectedFileImageIds.add(feature.properties.image_id);
+                }
+                // Count bounding boxes in this specific file
+                if (feature.properties.bounds_imcoords) {
+                  selectedFileTotalBoundingBoxes++;
+                }
+              }
+            });
+          }
+        } catch (error) {
+           console.error(`Error loading selected GeoJSON ${selectedGeojsonFilename} for coverage stats:`, error);
+           // Clear potentially stale counts if file loading fails
+           selectedFileImageIds.clear();
+           selectedFileTotalBoundingBoxes = 0;
+           setError(`Failed to load details for ${selectedGeojsonFilename}.`) // Optionally show specific error
+        }
+      } // If no file is selected, selectedFileImageIds remains empty and selectedFileTotalBoundingBoxes remains 0
+      
+      // Determine the denominator based on the selected image type
+      let totalImagesForCoverage = 0;
+      let imageTypeName = 'original';
+      const validAugmentedImages = Array.isArray(allAugmentedImages) ? allAugmentedImages : [];
+      switch (coverageImageType) {
+        case 'preprocessed':
+          totalImagesForCoverage = allProcessedImages.length;
+          imageTypeName = 'preprocessed';
+          break;
+        case 'augmented':
+          totalImagesForCoverage = validAugmentedImages.length;
+          imageTypeName = 'augmented';
+          break;
+        case 'original':
+        default:
+          totalImagesForCoverage = allOriginalImages.length;
+          imageTypeName = 'original';
+          break;
       }
+      
+      const annotationCoverageRatioValue = totalImagesForCoverage > 0 
+          ? Math.min(100, (selectedFileImageIds.size / totalImagesForCoverage) * 100) // Use size of set from selected file
+          : 0;
+          
+      // Calculate average BBoxes based on the selected file's data
+      const avgBBoxesPerAnnotatedImage = selectedFileImageIds.size > 0
+          ? selectedFileTotalBoundingBoxes / selectedFileImageIds.size
+          : 0;
+
+      // Update PreprocessingStats to reflect selected file's data
+      const preprocessingStats: PreprocessingStats = {
+          total_bounding_boxes: selectedFileTotalBoundingBoxes, // BBoxes in selected file
+          annotation_coverage_ratio: annotationCoverageRatioValue.toFixed(1) + '%',
+          annotation_coverage_ratio_value: annotationCoverageRatioValue,
+          avg_bboxes_per_annotated_image: avgBBoxesPerAnnotatedImage,
+          selected_file_images_referenced: selectedFileImageIds.size // Use size of set from selected file
+      };
       
       setImageStats(imageStats)
       setGeojsonStats(geojsonStats)
@@ -451,7 +543,6 @@ export function DatasetStatistics() {
       }
 
       // Calculate filesize distribution for Augmented Images
-      const validAugmentedImages = Array.isArray(allAugmentedImages) ? allAugmentedImages : [];
       if (validAugmentedImages.length > 0) {
         const ranges = [
           { name: '< 100KB', min: 0, max: 100 * 1024 },
@@ -569,6 +660,10 @@ export function DatasetStatistics() {
       
       setLastUpdated(new Date())
       
+      // Set the state based on the final processed data - AFTER all calculations
+      setTypeDistribution(typeDistributionData);
+      console.log('Final typeDistribution state set:', typeDistributionData);
+      
     } catch (error) {
       console.error('Error generating dataset statistics:', error)
       setError('Failed to load dataset statistics. Please try again later.')
@@ -576,12 +671,12 @@ export function DatasetStatistics() {
       setIsLoading(false)
       setIsRefreshing(false)
     }
-  }, [apiBaseUrl, getAllGeojsonFiles, getAllUploadedImages, getAllPreprocessedImages, getAllAugmentedImages, geojsonCache, selectedGeojsonFilename, getUniqueStyles])
+  }, [apiBaseUrl, getAllGeojsonFiles, getAllUploadedImages, getAllPreprocessedImages, getAllAugmentedImages, geojsonCache, selectedGeojsonFilename, getUniqueStyles, coverageImageType])
   
-  // Fetch stats when component mounts or selected file changes
+  // Fetch stats when component mounts or selected file/coverage type changes
   useEffect(() => {
     fetchStats()
-  }, [fetchStats, selectedGeojsonFilename]) // Ensure fetchStats is called when selected file changes
+  }, [fetchStats, selectedGeojsonFilename, coverageImageType]) // Add coverageImageType dependency
   
   // Memoized compression ratio chart data (Original vs Preprocessed)
   const sizeComparisonData = useMemo(() => {
@@ -1019,10 +1114,45 @@ export function DatasetStatistics() {
                   <CardHeader>
                     <CardTitle className="text-base">Annotation Coverage</CardTitle>
                     <CardDescription>
-                      Percentage of original images referenced in GeoJSON annotations
+                      Percentage of {coverageImageType} images referenced in 
+                      {selectedGeojsonFilename ? ` ${selectedGeojsonFilename}` : ' selected GeoJSON'}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
+                    <div className="grid gap-4 grid-cols-2 mb-4">
+                      {/* GeoJSON Selector for Coverage */}
+                      <Select 
+                        value={selectedGeojsonFilename || ""} 
+                        onValueChange={(value) => setSelectedGeojsonFilename(value || null)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select GeoJSON..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {geojsonFilesList.map((filename) => (
+                            <SelectItem key={filename} value={filename}>
+                              {filename}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    
+                      {/* Image Type Selector */}
+                      <Select 
+                        value={coverageImageType} 
+                        onValueChange={(value: 'original' | 'preprocessed' | 'augmented') => setCoverageImageType(value)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select image type..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="original">Original Images</SelectItem>
+                          <SelectItem value="preprocessed">Preprocessed Images</SelectItem>
+                          <SelectItem value="augmented">Augmented Images</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  
                     {isLoading ? (
                       <div className="h-[250px] flex items-center justify-center">
                         <Skeleton className="h-24 w-24 rounded-full" />
@@ -1033,10 +1163,16 @@ export function DatasetStatistics() {
                           {preprocessingStats?.annotation_coverage_ratio || 'N/A'}
                         </div>
                         <div className="text-muted-foreground">
-                          Of original images have annotations.
+                          Of {coverageImageType} images have annotations in this file.
                         </div>
                         <div className="mt-4 text-xs text-muted-foreground">
-                          ({geojsonStats?.unique_images_referenced?.toLocaleString() || 0} / {totalImages.toLocaleString()} images)
+                          ({(preprocessingStats.selected_file_images_referenced ?? 0).toLocaleString()} / 
+                          {(coverageImageType === 'original' 
+                            ? totalImages 
+                            : coverageImageType === 'preprocessed' 
+                              ? totalPreprocessedImages 
+                              : totalAugmentedImages ?? 0
+                          ).toLocaleString()} {coverageImageType} images)
                         </div>
                       </div>
                     ) : (
@@ -1050,13 +1186,6 @@ export function DatasetStatistics() {
               
               <div className="mt-6">
                 <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
-                  <StatsCard
-                    title="Annotation Coverage" 
-                    value={preprocessingStats?.annotation_coverage_ratio || 'N/A'}
-                    description="% of original images with annotations"
-                    icon={<LayoutGrid className="h-4 w-4 text-muted-foreground" />}
-                    isLoading={isLoading}
-                  />
                   <StatsCard
                     title="Total Bounding Boxes"
                     value={preprocessingStats?.total_bounding_boxes?.toLocaleString() || 0}
