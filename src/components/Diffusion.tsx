@@ -2235,6 +2235,36 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                               </div>
                             </>
                           )}
+
+                          {controlnet.type === 'canny' && (
+                            <div className="space-y-4 border-t pt-4 mt-4">
+                              <h4 className="font-medium">Canny Edge Detection Parameters</h4>
+                              
+                              <div className="space-y-2">
+                                <Label>Low Threshold: {controlnet.parameters?.low_threshold || 50}</Label>
+                                <Slider 
+                                  min={0} 
+                                  max={255} 
+                                  step={1} 
+                                  value={[controlnet.parameters?.low_threshold || 50]}
+                                  onValueChange={([value]) => updateControlnetParameter(index, 'low_threshold', value)} 
+                                />
+                                <p className="text-xs text-muted-foreground">Lower threshold for the hysteresis procedure in Canny edge detection</p>
+                              </div>
+                              
+                              <div className="space-y-2">
+                                <Label>High Threshold: {controlnet.parameters?.high_threshold || 200}</Label>
+                                <Slider 
+                                  min={0} 
+                                  max={255} 
+                                  step={1} 
+                                  value={[controlnet.parameters?.high_threshold || 200]}
+                                  onValueChange={([value]) => updateControlnetParameter(index, 'high_threshold', value)} 
+                                />
+                                <p className="text-xs text-muted-foreground">Higher threshold for the hysteresis procedure in Canny edge detection</p>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </AccordionContent>
                     </AccordionItem>
