@@ -91,7 +91,7 @@ This application serves as an essential tool for remote sensing professionals, G
 - **ImageBrowser**: Manages the browsing, filtering, and selection of satellite images
 - **GeojsonBrowser**: Handles GeoJSON file management and visualization
 - **TransformationOptions**: Configures image preprocessing parameters
-- **Diffusion**: Controls AI-based model augmentation (Stable Diffusion and FLUX)
+- **ModelBasedAugmentation**: Controls AI-based model augmentation (Stable Diffusion and FLUX)
 - **Map**: Provides interactive geospatial visualization
 - **ClassDistribution**: Visualizes dataset class balance and statistics
 - **ImageVisualization**: Enables detailed image inspection and comparison
@@ -120,7 +120,7 @@ This application serves as an essential tool for remote sensing professionals, G
 │   │   ├── GeojsonBrowser.tsx     # GeoJSON management
 │   │   ├── Map.tsx                # Map visualization
 │   │   ├── TransformationOptions.tsx # Preprocessing options
-│   │   ├── Diffusion.tsx          # AI augmentation
+│   │   ├── ModelBasedAugmentation.tsx          # AI augmentation
 │   │   └── ...            # Other feature-specific components
 │   ├── hooks/             # Custom React hooks
 │   │   ├── useImages.tsx          # Image data management
