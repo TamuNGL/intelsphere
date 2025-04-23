@@ -6,14 +6,16 @@ import {
   Activity,
   Database,
   Waves,
-  Image as ImageIcon,
+  ImageIcon,
   FileJson,
   BarChart3,
   Layers,
   LayoutGrid,
   Clock,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
+  HardDrive,
+  BoxSelect
 } from "lucide-react"
 
 import {
@@ -35,10 +37,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
-  PieChart,
-  Pie,
-  Cell,
-  ResponsiveContainer,
   AreaChart,
   Area,
   XAxis,
@@ -48,7 +46,9 @@ import {
   CartesianGrid,
   BarChart,
   Bar,
-  TooltipProps
+  TooltipProps,
+  ResponsiveContainer,
+  Cell
 } from "recharts"
 
 import useGeojson, { GeojsonFile } from "@/hooks/useGeojson"
@@ -57,6 +57,13 @@ import usePreprocessedImages, { UploadedImage } from "@/hooks/usePreprocessedIma
 import useAugmentedImages, { AugmentedImage } from "@/hooks/useAugmentedImages"
 import useSettings from "@/hooks/useSettings"
 import { formatFileSize, formatDate } from "@/utils/formatUtils"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface StatsCardProps {
   title: string
@@ -114,17 +121,21 @@ interface GeojsonStats {
 }
 
 interface ImageStats {
-  total_size?: number;
-  avg_size?: number;
-  compressed_size?: number;
-  original_size?: number;
+  total_original_size?: number;
+  avg_original_size?: number;
+  total_preprocessed_size?: number;
+  avg_preprocessed_size?: number;
+  total_augmented_size?: number;
+  avg_augmented_size?: number;
+  total_storage_used?: number;
   compression_ratio?: number;
 }
 
 interface PreprocessingStats {
   total_bounding_boxes?: number;
-  coverage_ratio?: string;
-  coverage_ratio_value?: number;
+  annotation_coverage_ratio?: string;
+  annotation_coverage_ratio_value?: number;
+  avg_bboxes_per_annotated_image?: number;
 }
 
 // Interface for pie chart data items
@@ -161,7 +172,14 @@ const CustomTooltip = ({ active, payload, label }: TooltipProps<any, any>) => {
 
 export function DatasetStatistics() {
   const { apiBaseUrl } = useSettings()
-  const { geojsonFiles, totalGeojsonFiles, getAllGeojsonFiles } = useGeojson()
+  const {
+    geojsonFiles,
+    totalGeojsonFiles,
+    getAllGeojsonFiles,
+    selectedGeojsonFilename,
+    setSelectedGeojsonFilename,
+    geojsonFilesList
+  } = useGeojson()
   const { totalImages, getAllUploadedImages } = useImages()
   const { totalPreprocessedImages, getAllPreprocessedImages } = usePreprocessedImages()
   const { totalAugmentedImages, getUniqueStyles, getAllAugmentedImages } = useAugmentedImages()
@@ -176,6 +194,10 @@ export function DatasetStatistics() {
   const [typeDistribution, setTypeDistribution] = useState<PieChartItem[]>([])
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
   const [isRefreshing, setIsRefreshing] = useState(false)
+  
+  // New state for preprocessed and augmented size distributions
+  const [preprocessedFilesizeDistribution, setPreprocessedFilesizeDistribution] = useState<PieChartItem[]>([])
+  const [augmentedFilesizeDistribution, setAugmentedFilesizeDistribution] = useState<PieChartItem[]>([])
   
   // State to track statistics
   const [trends, setTrends] = useState({
@@ -200,6 +222,9 @@ export function DatasetStatistics() {
     setError(null)
     setIsRefreshing(true)
     
+    // Clear cache on refresh to get latest data
+    geojsonCache.clear()
+    
     try {
       // Fetch all datasets to compute statistics
       const [
@@ -222,6 +247,10 @@ export function DatasetStatistics() {
       let totalFeatures = 0
       let totalBoundingBoxes = 0
       let imageIdsInGeojson = new Set<string>()
+      
+      // Calculate total size of GeoJSON files
+      const totalGeojsonSize = allGeojsonFiles.reduce((total: number, file: GeojsonFile) => total + file.file_size, 0)
+      const avgGeojsonSize = allGeojsonFiles.length > 0 ? totalGeojsonSize / allGeojsonFiles.length : 0
       
       // Batch geojson requests to avoid too many parallel requests
       // Process in batches of 5 to limit concurrent requests
@@ -304,19 +333,30 @@ export function DatasetStatistics() {
       setTypeDistribution(typeDistributionData)
       
       // Compute basic statistics from available data
-      const originalSize = allOriginalImages.reduce((total: number, img: UploadedImage) => total + img.file_size, 0)
-      const compressedSize = allProcessedImages.reduce((total: number, img: UploadedImage) => total + img.file_size, 0)
+      const totalOriginalSize = allOriginalImages.reduce((total: number, img: UploadedImage) => total + img.file_size, 0)
+      const totalPreprocessedSize = allProcessedImages.reduce((total: number, img: UploadedImage) => total + img.file_size, 0)
+      const totalAugmentedSize = (Array.isArray(allAugmentedImages) ? allAugmentedImages : [])
+        .reduce((total: number, img: AugmentedImage) => total + (img?.file_size || 0), 0)
+      
+      const totalStorageUsed = totalOriginalSize + totalPreprocessedSize + totalAugmentedSize
+      
+      const avgOriginalSize = allOriginalImages.length > 0 ? totalOriginalSize / allOriginalImages.length : 0
+      const avgPreprocessedSize = allProcessedImages.length > 0 ? totalPreprocessedSize / allProcessedImages.length : 0
+      const avgAugmentedSize = allAugmentedImages.length > 0 ? totalAugmentedSize / allAugmentedImages.length : 0
+      
+      const compressionRatio = totalOriginalSize > 0 && totalPreprocessedSize >= 0 // Allow 0 preprocessed size
+          ? (1 - (totalPreprocessedSize / totalOriginalSize)) * 100 
+          : 0
       
       const imageStats: ImageStats = {
-        total_size: originalSize,
-        avg_size: allOriginalImages.length > 0 
-          ? originalSize / allOriginalImages.length
-          : 0,
-        compressed_size: compressedSize,
-        original_size: originalSize,
-        compression_ratio: originalSize > 0 
-          ? (1 - (compressedSize / originalSize)) * 100 
-          : 0
+        total_original_size: totalOriginalSize,
+        avg_original_size: avgOriginalSize,
+        total_preprocessed_size: totalPreprocessedSize,
+        avg_preprocessed_size: avgPreprocessedSize,
+        total_augmented_size: totalAugmentedSize,
+        avg_augmented_size: avgAugmentedSize,
+        total_storage_used: totalStorageUsed,
+        compression_ratio: compressionRatio
       }
       
       const avgFeaturesPerFile = allGeojsonFiles.length > 0 
@@ -326,35 +366,42 @@ export function DatasetStatistics() {
       const geojsonStats: GeojsonStats = {
         avg_features_per_file: avgFeaturesPerFile,
         total_features: totalFeatures,
-        total_size: allGeojsonFiles.reduce((total: number, file: any) => total + file.file_size, 0),
-        avg_size: allGeojsonFiles.length > 0
-          ? allGeojsonFiles.reduce((total: number, file: any) => total + file.file_size, 0) / allGeojsonFiles.length
-          : 0,
+        total_size: totalGeojsonSize,
+        avg_size: avgGeojsonSize,
         total_bounding_boxes: totalBoundingBoxes,
         unique_images_referenced: imageIdsInGeojson.size
       }
       
-      const coverageRatio = imageIdsInGeojson.size > 0 && allOriginalImages.length > 0 
-          ? (imageIdsInGeojson.size / allOriginalImages.length * 100)
+      // --- Corrected Coverage Ratio Calculation ---
+      const annotationCoverageRatioValue = allOriginalImages.length > 0 
+          ? Math.min(100, (imageIdsInGeojson.size / allOriginalImages.length) * 100) // Cap at 100%
+          : 0
+          
+      const avgBBoxesPerAnnotatedImage = imageIdsInGeojson.size > 0 
+          ? totalBoundingBoxes / imageIdsInGeojson.size
           : 0
           
       const preprocessingStats: PreprocessingStats = {
-        total_bounding_boxes: totalBoundingBoxes,
-        coverage_ratio: coverageRatio.toFixed(1) + '%',
-        coverage_ratio_value: coverageRatio
+        total_bounding_boxes: totalBoundingBoxes, // Consider removing duplication
+        annotation_coverage_ratio: annotationCoverageRatioValue.toFixed(1) + '%',
+        annotation_coverage_ratio_value: annotationCoverageRatioValue,
+        avg_bboxes_per_annotated_image: avgBBoxesPerAnnotatedImage
       }
       
       setImageStats(imageStats)
       setGeojsonStats(geojsonStats)
       setPreprocessingStats(preprocessingStats)
       
-      // Calculate filesize distribution
+      // Calculate filesize distribution for Original Images
       if (allOriginalImages.length > 0) {
-        // Group by filesize ranges
+        // Group by filesize ranges - More granular ranges
         const ranges = [
-          { name: '< 1MB', min: 0, max: 1024 * 1024 },
-          { name: '1-5MB', min: 1024 * 1024, max: 5 * 1024 * 1024 },
-          { name: '5-10MB', min: 5 * 1024 * 1024, max: 10 * 1024 * 1024 },
+          { name: '< 100KB', min: 0, max: 100 * 1024 },
+          { name: '100KB-500KB', min: 100 * 1024, max: 500 * 1024 },
+          { name: '500KB-1MB', min: 500 * 1024, max: 1024 * 1024 },
+          { name: '1MB-2MB', min: 1024 * 1024, max: 2 * 1024 * 1024 },
+          { name: '2MB-5MB', min: 2 * 1024 * 1024, max: 5 * 1024 * 1024 },
+          { name: '5MB-10MB', min: 5 * 1024 * 1024, max: 10 * 1024 * 1024 },
           { name: '> 10MB', min: 10 * 1024 * 1024, max: Infinity }
         ]
         
@@ -369,7 +416,64 @@ export function DatasetStatistics() {
           }
         }).filter(item => item.value > 0) // Only include ranges with data
         
+        // Ensure distribution covers all images if some have size 0 or are outside defined ranges
+        const totalInRange = distribution.reduce((sum, item) => sum + item.value, 0);
+        if (totalInRange < allOriginalImages.length) {
+          distribution.push({ name: 'Other/Unknown', value: allOriginalImages.length - totalInRange });
+        }
+        
         setFilesizeDistribution(distribution)
+      }
+      
+      // Calculate filesize distribution for Preprocessed Images
+      if (allProcessedImages.length > 0) {
+        const ranges = [
+          { name: '< 100KB', min: 0, max: 100 * 1024 },
+          { name: '100KB-500KB', min: 100 * 1024, max: 500 * 1024 },
+          { name: '500KB-1MB', min: 500 * 1024, max: 1024 * 1024 },
+          { name: '1MB-2MB', min: 1024 * 1024, max: 2 * 1024 * 1024 },
+          { name: '2MB-5MB', min: 2 * 1024 * 1024, max: 5 * 1024 * 1024 },
+          { name: '5MB-10MB', min: 5 * 1024 * 1024, max: 10 * 1024 * 1024 },
+          { name: '> 10MB', min: 10 * 1024 * 1024, max: Infinity }
+        ]
+        const distribution = ranges.map(range => {
+          const count = allProcessedImages.filter(
+            (img: UploadedImage) => img.file_size >= range.min && img.file_size < range.max
+          ).length
+          return { name: range.name, value: count }
+        }).filter(item => item.value > 0)
+        
+        const totalInRange = distribution.reduce((sum, item) => sum + item.value, 0);
+        if (totalInRange < allProcessedImages.length) {
+          distribution.push({ name: 'Other/Unknown', value: allProcessedImages.length - totalInRange });
+        }
+        setPreprocessedFilesizeDistribution(distribution)
+      }
+
+      // Calculate filesize distribution for Augmented Images
+      const validAugmentedImages = Array.isArray(allAugmentedImages) ? allAugmentedImages : [];
+      if (validAugmentedImages.length > 0) {
+        const ranges = [
+          { name: '< 100KB', min: 0, max: 100 * 1024 },
+          { name: '100KB-500KB', min: 100 * 1024, max: 500 * 1024 },
+          { name: '500KB-1MB', min: 500 * 1024, max: 1024 * 1024 },
+          { name: '1MB-2MB', min: 1024 * 1024, max: 2 * 1024 * 1024 },
+          { name: '2MB-5MB', min: 2 * 1024 * 1024, max: 5 * 1024 * 1024 },
+          { name: '5MB-10MB', min: 5 * 1024 * 1024, max: 10 * 1024 * 1024 },
+          { name: '> 10MB', min: 10 * 1024 * 1024, max: Infinity }
+        ]
+        const distribution = ranges.map(range => {
+          const count = validAugmentedImages.filter(
+            (img: AugmentedImage) => img.file_size >= range.min && img.file_size < range.max
+          ).length
+          return { name: range.name, value: count }
+        }).filter(item => item.value > 0)
+        
+        const totalInRange = distribution.reduce((sum, item) => sum + item.value, 0);
+        if (totalInRange < validAugmentedImages.length) {
+          distribution.push({ name: 'Other/Unknown', value: validAugmentedImages.length - totalInRange });
+        }
+        setAugmentedFilesizeDistribution(distribution)
       }
       
       // Generate dataset growth data based on file timestamps
@@ -472,31 +576,34 @@ export function DatasetStatistics() {
       setIsLoading(false)
       setIsRefreshing(false)
     }
-  }, [apiBaseUrl, getAllGeojsonFiles, getAllUploadedImages, getAllPreprocessedImages, getAllAugmentedImages, geojsonCache])
+  }, [apiBaseUrl, getAllGeojsonFiles, getAllUploadedImages, getAllPreprocessedImages, getAllAugmentedImages, geojsonCache, selectedGeojsonFilename, getUniqueStyles])
   
-  // Fetch stats when component mounts
+  // Fetch stats when component mounts or selected file changes
   useEffect(() => {
     fetchStats()
-  }, [fetchStats])
+  }, [fetchStats, selectedGeojsonFilename]) // Ensure fetchStats is called when selected file changes
   
-  // Memoized compression ratio chart data
-  const compressionData = useMemo(() => {
-    if (!imageStats.original_size || !imageStats.compressed_size) return []
+  // Memoized compression ratio chart data (Original vs Preprocessed)
+  const sizeComparisonData = useMemo(() => {
+    if (imageStats.total_original_size === undefined || imageStats.total_preprocessed_size === undefined) return []
     
     return [
-      { name: 'Original', value: imageStats.original_size },
-      { name: 'Compressed', value: imageStats.compressed_size }
+      { name: 'Original', value: imageStats.total_original_size },
+      { name: 'Preprocessed', value: imageStats.total_preprocessed_size }
     ]
-  }, [imageStats.compressed_size, imageStats.original_size])
+  }, [imageStats.total_original_size, imageStats.total_preprocessed_size])
   
   // Memoized coverage ratio chart data
-  const coverageData = useMemo(() => {
-    const coverageValue = preprocessingStats.coverage_ratio_value || 0
+  const annotationCoverageData = useMemo(() => {
+    const coverageValue = preprocessingStats.annotation_coverage_ratio_value || 0
+    // Ensure values add up to 100, handle potential floating point issues
+    const covered = Math.min(100, Math.max(0, coverageValue));
+    const uncovered = 100 - covered;
     return [
-      { name: 'Covered', value: coverageValue },
-      { name: 'Uncovered', value: 100 - coverageValue }
-    ]
-  }, [preprocessingStats.coverage_ratio_value])
+      { name: 'Covered', value: covered },
+      { name: 'Uncovered', value: uncovered }
+    ].filter(item => item.value > 0); // Only show segments with value > 0
+  }, [preprocessingStats.annotation_coverage_ratio_value])
   
   // Format last updated time
   const formattedLastUpdated = useMemo(() => {
@@ -583,6 +690,13 @@ export function DatasetStatistics() {
                   isLoading={isLoading}
                   trend={trends.geojsonGrowth}
                 />
+                <StatsCard
+                  title="Total Storage Used"
+                  value={imageStats?.total_storage_used ? formatFileSize(imageStats.total_storage_used) : 'N/A'}
+                  description="Original + Preprocessed + Augmented"
+                  icon={<HardDrive className="h-4 w-4 text-muted-foreground" />}
+                  isLoading={isLoading}
+                />
               </div>
               
               <div className="mt-6">
@@ -642,44 +756,109 @@ export function DatasetStatistics() {
             
             <TabsContent value="distributions">
               <div className="grid gap-6 grid-cols-1 md:grid-cols-2">
-                {/* File Size Distribution */}
+                {/* File Size Distribution Card with Tabs */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">Image Size Distribution</CardTitle>
+                    <CardTitle className="text-base">Image Size Distributions</CardTitle>
                     <CardDescription>
-                      Breakdown of original images by file size
+                      Breakdown of images by file size for different types
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <div className="h-[250px]">
-                      {isLoading ? (
-                        <Skeleton className="h-full w-full" />
-                      ) : filesizeDistribution.length > 0 ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={filesizeDistribution}
-                              cx="50%"
-                              cy="50%"
-                              labelLine={false}
-                              outerRadius={80}
-                              fill="#8884d8"
-                              dataKey="value"
-                              label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                            >
-                              {filesizeDistribution.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                              ))}
-                            </Pie>
-                            <Tooltip content={<CustomTooltip />} />
-                          </PieChart>
-                        </ResponsiveContainer>
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-muted-foreground">
-                          No image data available
+                    <Tabs defaultValue="original" className="w-full">
+                      <TabsList className="grid w-full grid-cols-3 mb-4">
+                        <TabsTrigger value="original">Original</TabsTrigger>
+                        <TabsTrigger value="preprocessed">Preprocessed</TabsTrigger>
+                        <TabsTrigger value="augmented">Augmented</TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="original">
+                        <div className="h-[250px]">
+                          {isLoading ? (
+                            <Skeleton className="h-full w-full" />
+                          ) : filesizeDistribution.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart 
+                                data={filesizeDistribution}
+                                layout="vertical"
+                                margin={{ top: 5, right: 30, left: 50, bottom: 5 }}
+                              >
+                                <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                                <XAxis type="number" />
+                                <YAxis dataKey="name" type="category" width={80} />
+                                <Tooltip content={<CustomTooltip />} />
+                                <Bar dataKey="value" fill="#8884d8">
+                                  {filesizeDistribution.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                  ))}
+                                </Bar>
+                              </BarChart>
+                            </ResponsiveContainer>
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-muted-foreground">
+                              No original image data available
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      </TabsContent>
+                      <TabsContent value="preprocessed">
+                        <div className="h-[250px]">
+                          {isLoading ? (
+                            <Skeleton className="h-full w-full" />
+                          ) : preprocessedFilesizeDistribution.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart 
+                                data={preprocessedFilesizeDistribution}
+                                layout="vertical"
+                                margin={{ top: 5, right: 30, left: 50, bottom: 5 }}
+                              >
+                                <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                                <XAxis type="number" />
+                                <YAxis dataKey="name" type="category" width={80} />
+                                <Tooltip content={<CustomTooltip />} />
+                                <Bar dataKey="value" fill="#06b6d4"> {/* Different color */}
+                                  {preprocessedFilesizeDistribution.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={COLORS[(index + 1) % COLORS.length]} /> // Offset color
+                                  ))}
+                                </Bar>
+                              </BarChart>
+                            </ResponsiveContainer>
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-muted-foreground">
+                              No preprocessed image data available
+                            </div>
+                          )}
+                        </div>
+                      </TabsContent>
+                      <TabsContent value="augmented">
+                        <div className="h-[250px]">
+                          {isLoading ? (
+                            <Skeleton className="h-full w-full" />
+                          ) : augmentedFilesizeDistribution.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart 
+                                data={augmentedFilesizeDistribution}
+                                layout="vertical"
+                                margin={{ top: 5, right: 30, left: 50, bottom: 5 }}
+                              >
+                                <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                                <XAxis type="number" />
+                                <YAxis dataKey="name" type="category" width={80} />
+                                <Tooltip content={<CustomTooltip />} />
+                                <Bar dataKey="value" fill="#f43f5e"> {/* Different color */}
+                                  {augmentedFilesizeDistribution.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={COLORS[(index + 2) % COLORS.length]} /> // Offset color
+                                  ))}
+                                </Bar>
+                              </BarChart>
+                            </ResponsiveContainer>
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-muted-foreground">
+                              No augmented image data available
+                            </div>
+                          )}
+                        </div>
+                      </TabsContent>
+                    </Tabs>
                   </CardContent>
                 </Card>
                 
@@ -688,36 +867,58 @@ export function DatasetStatistics() {
                   <CardHeader>
                     <CardTitle className="text-base">Object Type Distribution</CardTitle>
                     <CardDescription>
-                      Distribution of object types across GeoJSON files
+                      {selectedGeojsonFilename
+                        ? `Distribution of object types in ${selectedGeojsonFilename}`
+                        : 'Select a GeoJSON file to see its type distribution'}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
+                    <div className="mb-4">
+                      <Select 
+                        value={selectedGeojsonFilename || ""} 
+                        onValueChange={(value) => setSelectedGeojsonFilename(value || null)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select a GeoJSON file..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {/* Remove the problematic disabled item with empty value */}
+                          {/* <SelectItem value="" disabled>Select a GeoJSON file...</SelectItem> */}
+                          {geojsonFilesList.map((filename) => (
+                            <SelectItem key={filename} value={filename}>
+                              {filename}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  
                     <div className="h-[250px]">
                       {isLoading ? (
                         <Skeleton className="h-full w-full" />
-                      ) : typeDistribution.length > 0 ? (
+                      ) : typeDistribution.length > 0 && selectedGeojsonFilename ? (
                         <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={typeDistribution}
-                              cx="50%"
-                              cy="50%"
-                              labelLine={false}
-                              outerRadius={80}
-                              fill="#8884d8"
-                              dataKey="value"
-                              label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                            >
+                          <BarChart 
+                            data={typeDistribution}
+                            layout="vertical"
+                            margin={{ top: 5, right: 30, left: 50, bottom: 5 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                            <XAxis type="number" />
+                            <YAxis dataKey="name" type="category" width={80} />
+                            <Tooltip content={<CustomTooltip />} />
+                            <Bar dataKey="value" fill="#8884d8">
                               {typeDistribution.map((entry, index) => (
                                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                               ))}
-                            </Pie>
-                            <Tooltip content={<CustomTooltip />} />
-                          </PieChart>
+                            </Bar>
+                          </BarChart>
                         </ResponsiveContainer>
                       ) : (
                         <div className="flex h-full items-center justify-center text-muted-foreground">
-                          No object type data available
+                          {selectedGeojsonFilename 
+                            ? 'No object type data found in this file' 
+                            : 'Please select a GeoJSON file'}
                         </div>
                       )}
                     </div>
@@ -729,7 +930,7 @@ export function DatasetStatistics() {
                 <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-4">
                   <StatsCard
                     title="Avg. Image Size"
-                    value={imageStats?.avg_size ? formatFileSize(imageStats.avg_size) : 'N/A'}
+                    value={imageStats?.avg_original_size ? formatFileSize(imageStats.avg_original_size) : 'N/A'}
                     description="Average file size of original images"
                     icon={<BarChart3 className="h-4 w-4 text-muted-foreground" />}
                     isLoading={isLoading}
@@ -761,22 +962,22 @@ export function DatasetStatistics() {
             
             <TabsContent value="processing">
               <div className="grid gap-6 grid-cols-1 md:grid-cols-2">
-                {/* Compression Ratio Chart */}
+                {/* Storage Comparison Chart */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">Storage Efficiency</CardTitle>
+                    <CardTitle className="text-base">Storage Usage: Original vs. Preprocessed</CardTitle>
                     <CardDescription>
-                      Comparison of original vs compressed storage
+                      Comparison of total storage size before and after preprocessing
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
                     <div className="h-[250px]">
                       {isLoading ? (
                         <Skeleton className="h-full w-full" />
-                      ) : compressionData.length > 0 ? (
+                      ) : sizeComparisonData.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart
-                            data={compressionData}
+                            data={sizeComparisonData}
                             margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
                           >
                             <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
@@ -787,7 +988,7 @@ export function DatasetStatistics() {
                               content={<CustomTooltip />}
                             />
                             <Bar dataKey="value" fill="#8b5cf6">
-                              {compressionData.map((entry, index) => (
+                              {sizeComparisonData.map((entry, index) => (
                                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                               ))}
                             </Bar>
@@ -795,59 +996,54 @@ export function DatasetStatistics() {
                         </ResponsiveContainer>
                       ) : (
                         <div className="flex h-full items-center justify-center text-muted-foreground">
-                          No compression data available
+                          No size data available
                         </div>
                       )}
                     </div>
-                    {imageStats.compression_ratio !== undefined && (
+                    {imageStats.compression_ratio !== undefined && imageStats.compression_ratio !== 0 && (
                       <div className="text-center mt-2">
                         <Badge variant="secondary" className="text-xs">
                           {imageStats.compression_ratio > 0 
-                            ? `${imageStats.compression_ratio.toFixed(1)}% storage savings` 
-                            : 'No compression benefit'}
+                            ? `${imageStats.compression_ratio.toFixed(1)}% storage savings (preprocessed)` 
+                            : imageStats.compression_ratio < 0 
+                              ? `${Math.abs(imageStats.compression_ratio).toFixed(1)}% storage increase (preprocessed)`
+                              : 'No significant size change'}
                         </Badge>
                       </div>
                     )}
                   </CardContent>
                 </Card>
                 
-                {/* Coverage Ratio Chart */}
+                {/* Annotation Coverage Chart */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">Image Coverage</CardTitle>
+                    <CardTitle className="text-base">Annotation Coverage</CardTitle>
                     <CardDescription>
-                      Percentage of images with annotations
+                      Percentage of original images referenced in GeoJSON annotations
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <div className="h-[250px]">
-                      {isLoading ? (
-                        <Skeleton className="h-full w-full" />
-                      ) : coverageData.length > 0 ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={coverageData}
-                              cx="50%"
-                              cy="50%"
-                              labelLine={false}
-                              outerRadius={80}
-                              fill="#8884d8"
-                              dataKey="value"
-                              label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                            >
-                              <Cell fill="#22c55e" />
-                              <Cell fill="#f43f5e" />
-                            </Pie>
-                            <Tooltip content={<CustomTooltip />} />
-                          </PieChart>
-                        </ResponsiveContainer>
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-muted-foreground">
-                          No coverage data available
+                    {isLoading ? (
+                      <div className="h-[250px] flex items-center justify-center">
+                        <Skeleton className="h-24 w-24 rounded-full" />
+                      </div>
+                    ) : annotationCoverageData.length > 0 ? (
+                      <div className="flex flex-col items-center justify-center h-[250px] text-center">
+                        <div className="text-4xl font-bold mb-2">
+                          {preprocessingStats?.annotation_coverage_ratio || 'N/A'}
                         </div>
-                      )}
-                    </div>
+                        <div className="text-muted-foreground">
+                          Of original images have annotations.
+                        </div>
+                        <div className="mt-4 text-xs text-muted-foreground">
+                          ({geojsonStats?.unique_images_referenced?.toLocaleString() || 0} / {totalImages.toLocaleString()} images)
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex h-[250px] items-center justify-center text-muted-foreground">
+                        No coverage data available
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               </div>
@@ -855,24 +1051,24 @@ export function DatasetStatistics() {
               <div className="mt-6">
                 <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
                   <StatsCard
-                    title="Coverage Ratio" 
-                    value={preprocessingStats?.coverage_ratio || 'N/A'}
-                    description="% of images with annotations"
-                    icon={<Layers className="h-4 w-4 text-muted-foreground" />}
+                    title="Annotation Coverage" 
+                    value={preprocessingStats?.annotation_coverage_ratio || 'N/A'}
+                    description="% of original images with annotations"
+                    icon={<LayoutGrid className="h-4 w-4 text-muted-foreground" />}
                     isLoading={isLoading}
                   />
                   <StatsCard
-                    title="Annotation Count"
+                    title="Total Bounding Boxes"
                     value={preprocessingStats?.total_bounding_boxes?.toLocaleString() || 0}
-                    description="Total bounding boxes"
-                    icon={<Database className="h-4 w-4 text-muted-foreground" />}
+                    description="Total bounding boxes across all files"
+                    icon={<BoxSelect className="h-4 w-4 text-muted-foreground" />}
                     isLoading={isLoading}
                   />
                   <StatsCard
-                    title="Total Features"
-                    value={geojsonStats?.total_features?.toLocaleString() || 0}
-                    description="Total features across all GeoJSON files"
-                    icon={<FileJson className="h-4 w-4 text-muted-foreground" />}
+                    title="Avg BBoxes / Annotated Image"
+                    value={preprocessingStats?.avg_bboxes_per_annotated_image !== undefined ? preprocessingStats.avg_bboxes_per_annotated_image.toFixed(1) : 'N/A'}
+                    description="Average bounding boxes per image that has annotations"
+                    icon={<BoxSelect className="h-4 w-4 text-muted-foreground" />}
                     isLoading={isLoading}
                   />
                 </div>
@@ -895,23 +1091,21 @@ export function DatasetStatistics() {
                         <Skeleton className="h-full w-full" />
                       ) : augmentedStylesData.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={augmentedStylesData}
-                              cx="50%"
-                              cy="50%"
-                              labelLine={false}
-                              outerRadius={80}
-                              fill="#8884d8"
-                              dataKey="value"
-                              label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                            >
-                              {augmentedStylesData.map((entry: PieChartItem, index: number) => (
+                          <BarChart 
+                            data={augmentedStylesData}
+                            layout="vertical"
+                            margin={{ top: 5, right: 30, left: 50, bottom: 5 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                            <XAxis type="number" />
+                            <YAxis dataKey="name" type="category" width={80} />
+                            <Tooltip content={<CustomTooltip />} />
+                            <Bar dataKey="value" fill="#8884d8">
+                              {augmentedStylesData.map((entry, index) => (
                                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                               ))}
-                            </Pie>
-                            <Tooltip content={<CustomTooltip />} />
-                          </PieChart>
+                            </Bar>
+                          </BarChart>
                         </ResponsiveContainer>
                       ) : (
                         <div className="flex h-full items-center justify-center text-muted-foreground">
@@ -944,7 +1138,6 @@ export function DatasetStatistics() {
                             <XAxis dataKey="date" />
                             <YAxis />
                             <Tooltip content={<CustomTooltip />} />
-                            <Legend />
                             <Area
                               type="monotone"
                               dataKey="Augmented Images"
@@ -984,7 +1177,7 @@ export function DatasetStatistics() {
                     title="Total Augmented Images"
                     value={totalAugmentedImages?.toLocaleString() || 0}
                     description="Total AI-generated images"
-                    icon={<FileJson className="h-4 w-4 text-muted-foreground" />}
+                    icon={<Activity className="h-4 w-4 text-muted-foreground" />}
                     isLoading={isLoading}
                   />
                 </div>
