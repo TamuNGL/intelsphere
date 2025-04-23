@@ -149,21 +149,21 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const { apiBaseUrl } = useSettings();
   const { geojsonFilesList, fetchGeojsonFilesList, isLoadingGeojsonFiles } = useGeojson();
   
-  // State for diffusion configuration
-  const [config, setConfig] = useState<DiffusionConfig>({
+  // State for diffusion configuration - using useLocalStorage instead of useState
+  const [config, setConfig] = useLocalStorage<DiffusionConfig>("diffusion_config", {
     seed: 42,
     base_model_id: "stable-diffusion-v1-5/stable-diffusion-v1-5",
-    model_type: "stable-diffusion", // Added to fix type error
+    model_type: "stable-diffusion",
     target_size: [512, 512],
     strength: 0.5,
     guidance_scale: 10.0,
     num_inference_steps: 100,
     batch_size: 1,
-    max_sequence_length: 256, // Added for FLUX models
+    max_sequence_length: 256,
     save_control_images: false,
-    geojson_filename: selectedGeojsonFilename || selectedGeojsonFilename,
-    selected_images: [], // Initialize with empty array
-    multi_gpu: true, // Enable multi-GPU by default
+    geojson_filename: null, // Initialize as null and load from localStorage
+    selected_images: [],
+    multi_gpu: true,
     controlnets: [
       {
         type: "canny",
@@ -209,6 +209,90 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       }
     }
   });
+
+  // Helper function to safely access config properties
+  const safeConfigAccess = {
+    getSelectedImages: () => config?.selected_images || [],
+    getControlnets: () => config?.controlnets || [],
+    getAugmentationStyles: () => config?.augmentation_styles || {},
+    getGeojsonFilename: () => config?.geojson_filename || null,
+    // Add more safe accessors as needed
+  };
+  
+  // Validate the config structure to ensure all required properties exist
+  useEffect(() => {
+    let needsUpdate = false;
+    const updatedConfig = { ...config };
+    
+    // Ensure selected_images is always an array
+    if (!updatedConfig.selected_images) {
+      console.log("selected_images is undefined, initializing to empty array");
+      updatedConfig.selected_images = [];
+      needsUpdate = true;
+    }
+    
+    // Ensure controlnets is always an array
+    if (!updatedConfig.controlnets || !Array.isArray(updatedConfig.controlnets)) {
+      console.log("controlnets is undefined or not an array, initializing with defaults");
+      updatedConfig.controlnets = [
+        {
+          type: "canny",
+          model_path: "lllyasviel/sd-controlnet-canny",
+          flux_model_path: "black-forest-labs/FLUX.1-Canny-dev",
+          adapter_name: "canny",
+          adapter_weight: 0.85,
+          parameters: {
+            low_threshold: 30,
+            high_threshold: 200,
+            blur_size: [5, 5]
+          },
+          enabled: true
+        },
+        {
+          type: "depth",
+          model_path: "lllyasviel/sd-controlnet-depth",
+          parameters: {
+            lower_percentile: 5,
+            upper_percentile: 95
+          },
+          enabled: true
+        }
+      ];
+      needsUpdate = true;
+    }
+    
+    // Ensure augmentation_styles exists
+    if (!updatedConfig.augmentation_styles) {
+      console.log("augmentation_styles is undefined, initializing with defaults");
+      updatedConfig.augmentation_styles = {
+        snow: {
+          prompt: "Satellite image covered in snow, photo-realistic",
+          negative_prompt: "low quality, blurry, distorted, noisy",
+          controlnet_conditioning_scale: [0.6, 0.8],
+          enabled: true
+        },
+        autumn: {
+          prompt: "Satellite image in autumn, fall colors, photo-realistic",
+          negative_prompt: "low quality, blurry, distorted, noisy, snow, green vegetation",
+          controlnet_conditioning_scale: [0.5, 0.7],
+          enabled: true
+        },
+        flooded: {
+          prompt: "Flooded satellite image, water covering parts of the terrain, photo-realistic, detailed",
+          negative_prompt: "low quality, blurry, distorted, noisy, dry land",
+          controlnet_conditioning_scale: [0.6, 0.8],
+          enabled: true
+        }
+      };
+      needsUpdate = true;
+    }
+    
+    // Update the config if any property was undefined
+    if (needsUpdate) {
+      console.log("Updating config with validated structure:", updatedConfig);
+      setConfig(updatedConfig);
+    }
+  }, [config, setConfig]);
 
   // State for preprocessed images
   const [availableImages, setAvailableImages] = useState<any[]>([]);
@@ -269,18 +353,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         return;
       }
       
-      // If we have a selectedGeojsonFile in localStorage, use it
-      if (selectedGeojsonFile) {
-        console.log(`Using saved GeoJSON file from localStorage: ${selectedGeojsonFile}`);
-        setConfig(prevConfig => ({
-          ...prevConfig,
-          geojson_filename: selectedGeojsonFile
-        }));
-      } else if (selectedGeojsonFilename) {
-        // If no saved file but we have one from props, save it to localStorage
-        console.log(`Saving GeoJSON file from props to localStorage: ${selectedGeojsonFilename}`);
-        setSelectedGeojsonFile(selectedGeojsonFilename);
-      }
+      // GeoJSON handling is now done in a separate dedicated useEffect
       
       // Load styles
       const savedStyles = localStorage.getItem('augmentation_styles');
@@ -370,7 +443,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
               num_inference_steps: parsedConfig.num_inference_steps ?? prevConfig.num_inference_steps,
               batch_size: parsedConfig.batch_size ?? prevConfig.batch_size,
               save_control_images: parsedConfig.save_control_images ?? prevConfig.save_control_images,
-              geojson_filename: selectedGeojsonFilename || parsedConfig.geojson_filename || null,
+              // Don't update geojson_filename here, it's handled in the dedicated GeoJSON useEffect
               multi_gpu: parsedConfig.multi_gpu ?? prevConfig.multi_gpu,
             };
             
@@ -478,7 +551,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
   const updateStyleConfig = (styleName: string, property: string, value: any) => {
     console.log(`Updating style config: ${styleName}.${property} = `, value);
     
-    setConfig(prevConfig => {
+    setConfig((prevConfig: DiffusionConfig) => {
       const updatedStyles = {
         ...prevConfig.augmentation_styles,
         [styleName]: {
@@ -506,7 +579,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       return;
     }
     
-    setConfig(prevConfig => {
+    setConfig((prevConfig: DiffusionConfig) => {
       // Skip if the new name already exists
       if (prevConfig.augmentation_styles[newName]) {
         console.warn(`Style with name ${newName} already exists, skipping rename`);
@@ -548,7 +621,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
       return;
     }
     
-    setConfig(prevConfig => {
+    setConfig((prevConfig: DiffusionConfig) => {
       const { [styleName]: styleToRemove, ...updatedStyles } = prevConfig.augmentation_styles;
       
       // Skip if the style doesn't exist
@@ -569,7 +642,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Function to update controlnet configuration
   const updateControlnetConfig = (index: number, property: string, value: any) => {
-    setConfig(prevConfig => {
+    setConfig((prevConfig: DiffusionConfig) => {
       const updatedControlnets = [...prevConfig.controlnets];
       updatedControlnets[index] = {
         ...updatedControlnets[index],
@@ -584,7 +657,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Function to update controlnet parameters
   const updateControlnetParameter = (index: number, paramName: string, value: any) => {
-    setConfig(prevConfig => {
+    setConfig((prevConfig: DiffusionConfig) => {
       const updatedControlnets = [...prevConfig.controlnets];
       updatedControlnets[index] = {
         ...updatedControlnets[index],
@@ -606,16 +679,23 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     if (property === 'geojson_filename') {
       console.log(`Handling GeoJSON file change: ${value}`);
       if (value) {
+        // Use the dedicated function to ensure consistent state updates
         handleGeojsonFileSelect(value);
       } else {
+        // Clear the GeoJSON file selection
         setSelectedGeojsonFile(null);
-        setConfig(prevConfig => ({
+        setConfig((prevConfig: DiffusionConfig) => ({
           ...prevConfig,
           geojson_filename: null
         }));
+        
+        toast({
+          title: "GeoJSON File Cleared",
+          description: "No GeoJSON file selected"
+        });
       }
     } else {
-      setConfig((prevConfig) => {
+      setConfig((prevConfig: DiffusionConfig) => {
         const updatedConfig = { ...prevConfig, [property]: value };
         
         // When model_type is changed to flux, update base_model_id and controlnet settings
@@ -656,41 +736,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
           });
         }
         
-        // When base model is changed to SD 2.1, update controlnets to compatible versions
-        else if (property === 'base_model_id' && value.includes('stable-diffusion-2')) {
-          // SD 2.1 compatible controlnet models
-          const sd21ControlnetMap: {[key: string]: string} = {
-            'canny': 'thibaud/controlnet-sd21-canny-diffusers',
-            'depth': 'thibaud/controlnet-sd21-depth-diffusers',
-            'normal': 'thibaud/controlnet-sd21-normal-diffusers',
-            'openpose': 'thibaud/controlnet-sd21-openpose-diffusers',
-            'mlsd': 'thibaud/controlnet-sd21-mlsd-diffusers',
-            'scribble': 'thibaud/controlnet-sd21-scribble-diffusers',
-            'seg': 'thibaud/controlnet-sd21-seg-diffusers'
-          };
-          
-          // Update each controlnet model path if we have a SD 2.1 compatible version
-          const updatedControlnets = updatedConfig.controlnets.map((controlnet: ControlNet) => {
-            if (sd21ControlnetMap[controlnet.type]) {
-              return {
-                ...controlnet,
-                model_path: sd21ControlnetMap[controlnet.type]
-              };
-            }
-            return controlnet;
-          });
-          
-          updatedConfig.controlnets = updatedControlnets;
-          toast({
-            title: "ControlNets Updated",
-            description: "Updated to SD 2.1 compatible ControlNet models"
-          });
-          
-          // Also set model_type to stable-diffusion
-          updatedConfig.model_type = "stable-diffusion";
-        }
-        
-        // When reverting to SD 1.5, update controlnets back to standard versions
+        // When base model is changed to SD 1.5, update controlnets to standard versions
         else if (property === 'base_model_id' && value.includes('stable-diffusion-v1-5')) {
           // SD 1.5 compatible controlnet models
           const sd15ControlnetMap: {[key: string]: string} = {
@@ -809,64 +855,82 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     fetchOriginalImages(1);
   }, [originalImageSearchQuery]);
 
-  // Toggle image selection
+  // Modify toggleImageSelection to use safe access
   const toggleImageSelection = (filename: string) => {
     setConfig(prevConfig => {
-      const selectedImages = [...prevConfig.selected_images];
+      // Safely get the current selected images, defaulting to an empty array if undefined
+      const currentSelected = safeConfigAccess.getSelectedImages();
       
-      if (selectedImages.includes(filename)) {
-        // Remove if already selected
-        return {
-          ...prevConfig,
-          selected_images: selectedImages.filter(name => name !== filename)
-        };
-      } else {
-        // Add if not already selected
-        return {
-          ...prevConfig,
-          selected_images: [...selectedImages, filename]
-        };
-      }
+      // Toggle selection
+      const isSelected = currentSelected.includes(filename);
+      const selectedImages = isSelected 
+        ? currentSelected.filter(name => name !== filename)
+        : [...currentSelected, filename];
+      
+      return {
+        ...prevConfig,
+        selected_images: selectedImages
+      };
     });
   };
 
-  // Select or deselect all images based on current tab
+  // Modify toggleSelectAll to use safe access
   const toggleSelectAll = () => {
     setConfig(prevConfig => {
+      // Get current selection safely
+      const currentSelected = safeConfigAccess.getSelectedImages();
+      
       if (imageTypeTab === 'preprocessed') {
-        if (prevConfig.selected_images.length >= availableImages.length) {
-          // Deselect all preprocessed images
-          const preprocessedFilenames = availableImages.map(img => img.filename);
+        const preprocessedFilenames = availableImages.map(image => image.filename);
+        
+        // Check if all preprocessed images are already selected
+        if (currentSelected.length >= availableImages.length) {
+          // Safely filter selected images to remove all preprocessed ones
           return {
             ...prevConfig,
-            selected_images: prevConfig.selected_images.filter(name => !preprocessedFilenames.includes(name))
+            selected_images: currentSelected.filter(name => !preprocessedFilenames.includes(name))
           };
         } else {
-          // Select all preprocessed images
-          const currentSelected = prevConfig.selected_images.filter(name => 
-            !availableImages.some(img => img.filename === name)
-          );
+          // Add all preprocessed images that aren't already selected
+          const currentSelectedSet = new Set(currentSelected);
+          const newSelected = [...currentSelected];
+          
+          for (const filename of preprocessedFilenames) {
+            if (!currentSelectedSet.has(filename)) {
+              newSelected.push(filename);
+            }
+          }
+          
           return {
             ...prevConfig,
-            selected_images: [...currentSelected, ...availableImages.map(img => img.filename)]
+            selected_images: newSelected
           };
         }
       } else {
-        if (prevConfig.selected_images.length >= originalImages.length) {
-          // Deselect all original images
-          const originalFilenames = originalImages.map(img => img.filename);
+        // Original images tab
+        const originalFilenames = originalImages.map(image => image.filename);
+        
+        // Check if all original images are already selected
+        if (currentSelected.length >= originalImages.length) {
+          // Safely filter selected images to remove all original ones
           return {
             ...prevConfig,
-            selected_images: prevConfig.selected_images.filter(name => !originalFilenames.includes(name))
+            selected_images: currentSelected.filter(name => !originalFilenames.includes(name))
           };
         } else {
-          // Select all original images
-          const currentSelected = prevConfig.selected_images.filter(name => 
-            !originalImages.some(img => img.filename === name)
-          );
+          // Add all original images that aren't already selected
+          const currentSelectedSet = new Set(currentSelected);
+          const newSelected = [...currentSelected];
+          
+          for (const filename of originalFilenames) {
+            if (!currentSelectedSet.has(filename)) {
+              newSelected.push(filename);
+            }
+          }
+          
           return {
             ...prevConfig,
-            selected_images: [...currentSelected, ...originalImages.map(img => img.filename)]
+            selected_images: newSelected
           };
         }
       }
@@ -875,268 +939,283 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Function to run the diffusion process
   const runDiffusion = async () => {
-    // GeoJSON is now optional, so remove this validation
-    
-    if (config.selected_images.length === 0) {
-      setError("Please select at least one image to augment");
-      return;
-    }
-    
-    // Validate FLUX adapter settings if using FLUX model
-    if (config.model_type === 'flux') {
-      const missingAdapterSettings = config.controlnets
-        .filter(c => c.enabled)
-        .some(c => !c.adapter_name || !c.flux_model_path);
+    try {
+      setIsRunning(true);
+      setLogMessages([]);
+      seenLogsRef.current = new Set<string>();
+      await fetchGeojsonFilesList();
       
-      if (missingAdapterSettings) {
-        // Set default adapter values based on controlnet type
-        const fluxAdapterMap: {[key: string]: {adapter_name: string, flux_model_path: string}} = {
-          'canny': {
-            adapter_name: 'canny',
-            flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev'
-          },
-          'depth': {
-            adapter_name: 'depth',
-            flux_model_path: 'black-forest-labs/FLUX.1-Depth-dev-lora'
-          }
-        };
+      // Safely access selected_images
+      const selectedImages = safeConfigAccess.getSelectedImages();
+      if (selectedImages.length === 0) {
+        toast({
+          title: 'No Images Selected',
+          description: 'Please select at least one image to run the diffusion on.',
+          variant: 'destructive'
+        });
+        setIsRunning(false);
+        return;
+      }
+      
+      // Validate FLUX adapter settings if using FLUX model
+      if (config.model_type === 'flux') {
+        const missingAdapterSettings = config.controlnets
+          .filter(c => c.enabled)
+          .some(c => !c.adapter_name || !c.flux_model_path);
         
-        // Update config with default values for any missing settings
-        setConfig(prevConfig => {
-          const updatedControlnets = prevConfig.controlnets.map(controlnet => {
-            if (controlnet.enabled && (!controlnet.adapter_name || !controlnet.flux_model_path) && fluxAdapterMap[controlnet.type]) {
-              return {
-                ...controlnet,
-                adapter_name: fluxAdapterMap[controlnet.type].adapter_name,
-                flux_model_path: fluxAdapterMap[controlnet.type].flux_model_path,
-                adapter_weight: controlnet.adapter_weight || 0.85
-              };
+        if (missingAdapterSettings) {
+          // Set default adapter values based on controlnet type
+          const fluxAdapterMap: {[key: string]: {adapter_name: string, flux_model_path: string}} = {
+            'canny': {
+              adapter_name: 'canny',
+              flux_model_path: 'black-forest-labs/FLUX.1-Canny-dev'
+            },
+            'depth': {
+              adapter_name: 'depth',
+              flux_model_path: 'black-forest-labs/FLUX.1-Depth-dev-lora'
             }
-            return controlnet;
+          };
+          
+          // Update config with default values for any missing settings
+          setConfig(prevConfig => {
+            const updatedControlnets = prevConfig.controlnets.map(controlnet => {
+              if (controlnet.enabled && (!controlnet.adapter_name || !controlnet.flux_model_path) && fluxAdapterMap[controlnet.type]) {
+                return {
+                  ...controlnet,
+                  adapter_name: fluxAdapterMap[controlnet.type].adapter_name,
+                  flux_model_path: fluxAdapterMap[controlnet.type].flux_model_path,
+                  adapter_weight: controlnet.adapter_weight || 0.85
+                };
+              }
+              return controlnet;
+            });
+            
+            return {
+              ...prevConfig,
+              controlnets: updatedControlnets
+            };
           });
           
-          return {
-            ...prevConfig,
-            controlnets: updatedControlnets
-          };
-        });
-        
-        toast({
-          title: "FLUX Adapters Updated",
-          description: "Missing adapter settings have been automatically configured",
-          variant: "default"
-        });
+          toast({
+            title: "FLUX Adapters Updated",
+            description: "Missing adapter settings have been automatically configured",
+            variant: "default"
+          });
+        }
       }
-    }
-    
-    try {
-      setSelectedTab("logs");
-      setLogMessages([]);
-      seenLogsRef.current.clear();
       
-      // Create optimized config for backend
-      const optimizedConfig = {
-        ...config,
-        controlnets: config.controlnets.filter(c => c.enabled).map(controlnet => {
-          // For FLUX models, include adapter-specific fields
-          if (config.model_type === 'flux') {
+      try {
+        setSelectedTab("logs");
+        setLogMessages([]);
+        seenLogsRef.current.clear();
+        
+        // Create optimized config for backend
+        const optimizedConfig = {
+          ...config,
+          selected_images: selectedImages, // Use the safely accessed value
+          controlnets: config.controlnets.filter(c => c.enabled).map(controlnet => {
+            // For FLUX models, include adapter-specific fields
+            if (config.model_type === 'flux') {
+              return {
+                type: controlnet.type,
+                model_path: controlnet.model_path || "black-forest-labs/FLUX.1-schnell", // Set a default model_path for FLUX
+                flux_model_path: controlnet.flux_model_path,
+                adapter_name: controlnet.adapter_name,
+                adapter_weight: controlnet.adapter_weight || 0.85,
+                parameters: controlnet.parameters
+              };
+            }
+            // For standard Stable Diffusion models
             return {
               type: controlnet.type,
-              model_path: controlnet.model_path || "black-forest-labs/FLUX.1-schnell", // Set a default model_path for FLUX
-              flux_model_path: controlnet.flux_model_path,
-              adapter_name: controlnet.adapter_name,
-              adapter_weight: controlnet.adapter_weight || 0.85,
+              model_path: controlnet.model_path,
               parameters: controlnet.parameters
             };
-          }
-          // For standard Stable Diffusion models
-          return {
-            type: controlnet.type,
-            model_path: controlnet.model_path,
-            parameters: controlnet.parameters
-          };
-        }),
-        augmentation_styles: Object.fromEntries(
-          Object.entries(config.augmentation_styles)
-            .filter(([_, styleConfig]) => styleConfig.enabled)
-        )
-      };
-      
-      console.log("Running diffusion with config:", optimizedConfig);
-      
-      setIsRunning(true);
-      setError(null);
-      // Explicitly reset progress to 0 when starting
-      setProgress(0);
-      setStatus('Initializing...');
-      setProcessingStage('Configuration');
-      setCurrentStep(0);
-      setTotalSteps(0);
-      setCurrentImage('');
-      setCurrentStyle('');
-      setStepProgress(0);
-      // Reset multi-image/style tracking variables
-      setCurrentStyleIndex(0);
-      setTotalStylesCount(0);
-      setCurrentImageIndex(0);
-      setTotalImagesCount(0);
-      setTotalTasksCompleted(0);
-      setTotalTasks(0);
-      
-      // Calculate total tasks based on selected images and enabled styles
-      const selectedImagesCount = config.selected_images.length;
-      const enabledStylesCount = Object.values(config.augmentation_styles)
-        .filter(style => style.enabled).length;
-      const calculatedTotalTasks = selectedImagesCount * enabledStylesCount;
-      setTotalTasks(calculatedTotalTasks);
-      setTotalImagesCount(selectedImagesCount);
-      setTotalStylesCount(enabledStylesCount);
-      
-      setLogMessages(['Starting diffusion process...']);
-      
-      // Reset the seen logs reference
-      seenLogsRef.current = new Set<string>(['Starting diffusion process...']);
-      
-      // Send configuration to backend
-      console.log("Sending configuration:", optimizedConfig);
-      const response = await axios.post(`${apiBaseUrl}/configure-diffusion/`, optimizedConfig);
-      
-      // Add message if it's not a duplicate
-      const configSentMsg = 'Configuration sent to server.';
-      if (!seenLogsRef.current.has(configSentMsg)) {
-        seenLogsRef.current.add(configSentMsg);
-        setLogMessages(prev => [...prev, configSentMsg]);
-      }
-      
-      // Start the diffusion process
-      const runResponse = await axios.post(`${apiBaseUrl}/run-diffusion/`, {
-        force: overwrite
-      });
-      setStatus('Processing');
-      setProcessingStage('Initializing models');
-      
-      // Add message if it's not a duplicate
-      const processStartedMsg = 'Diffusion process started.';
-      if (!seenLogsRef.current.has(processStartedMsg)) {
-        seenLogsRef.current.add(processStartedMsg);
-        setLogMessages(prev => [...prev, processStartedMsg]);
-      }
-      
-      // Add model-specific message for FLUX models
-      if (config.model_type === 'flux') {
-        const fluxModelMsg = 'Using FLUX model with automatic fallbacks if controlnet adapters fail.';
-        if (!seenLogsRef.current.has(fluxModelMsg)) {
-          seenLogsRef.current.add(fluxModelMsg);
-          setLogMessages(prev => [...prev, fluxModelMsg]);
+          }),
+          augmentation_styles: Object.fromEntries(
+            Object.entries(config.augmentation_styles)
+              .filter(([_, styleConfig]) => styleConfig.enabled)
+          )
+        };
+        
+        console.log("Running diffusion with config:", optimizedConfig);
+        
+        setIsRunning(true);
+        setError(null);
+        // Explicitly reset progress to 0 when starting
+        setProgress(0);
+        setStatus('Initializing...');
+        setProcessingStage('Configuration');
+        setCurrentStep(0);
+        setTotalSteps(0);
+        setCurrentImage('');
+        setCurrentStyle('');
+        setStepProgress(0);
+        // Reset multi-image/style tracking variables
+        setCurrentStyleIndex(0);
+        setTotalStylesCount(0);
+        setCurrentImageIndex(0);
+        setTotalImagesCount(0);
+        setTotalTasksCompleted(0);
+        setTotalTasks(0);
+        
+        // Calculate total tasks based on selected images and enabled styles
+        const selectedImagesCount = selectedImages.length;
+        const enabledStylesCount = Object.values(config.augmentation_styles)
+          .filter(style => style.enabled).length;
+        const calculatedTotalTasks = selectedImagesCount * enabledStylesCount;
+        setTotalTasks(calculatedTotalTasks);
+        setTotalImagesCount(selectedImagesCount);
+        setTotalStylesCount(enabledStylesCount);
+        
+        setLogMessages(['Starting diffusion process...']);
+        
+        // Reset the seen logs reference
+        seenLogsRef.current = new Set<string>(['Starting diffusion process...']);
+        
+        // Send configuration to backend
+        console.log("Sending configuration:", optimizedConfig);
+        const response = await axios.post(`${apiBaseUrl}/configure-diffusion/`, optimizedConfig);
+        
+        // Add message if it's not a duplicate
+        const configSentMsg = 'Configuration sent to server.';
+        if (!seenLogsRef.current.has(configSentMsg)) {
+          seenLogsRef.current.add(configSentMsg);
+          setLogMessages(prev => [...prev, configSentMsg]);
         }
-      }
-      
-      // Poll for status updates more frequently for more responsive UI
-      const statusInterval = setInterval(async () => {
-        try {
-          // Add a timestamp to prevent browser caching the response
-          const timestamp = Date.now();
-          const statusResponse = await axios.get(
-            `${apiBaseUrl}/diffusion-status/?nocache=${timestamp}`,
-            { timeout: 5000 } // Add timeout to prevent hanging requests
-          );
-          
-          const statusData = statusResponse.data;
-          
-          // Update status in state
-          setStatus(statusData.status);
-          setProgress(statusData.progress || 0);
-          
-          // Process log messages
-          if (statusData.logs && statusData.logs.length > 0) {
-            for (const logEntry of statusData.logs) {
-              // Extract the message from the log entry (which could be a string or an object)
-              const logMessage = typeof logEntry === 'string' 
-                ? logEntry 
-                : (logEntry.message || JSON.stringify(logEntry));
-              
-              // Process progress from log messages
-              const progressMatch = logMessage.match(/\[(\d+(?:\.\d+)?)%\]/);
-              if (progressMatch && progressMatch[1]) {
-                const stepProgress = parseFloat(progressMatch[1]);
-                setStepProgress(stepProgress);
-              }
-              
-              // Process current style and image from log messages
-              const styleMatch = logMessage.match(/Style: ([^,\s\]]+)/);
-              const imageMatch = logMessage.match(/Image: ([^,\s\]]+)/);
-              
-              if (styleMatch && styleMatch[1]) {
-                setCurrentStyle(styleMatch[1]);
-              }
-              
-              if (imageMatch && imageMatch[1]) {
-                setCurrentImage(imageMatch[1]);
-              }
-              
-              // Use the full logEntry for the log message set to avoid duplicates
-              const logEntryId = typeof logEntry === 'string'
-                ? logEntry
-                : `${logEntry.type || 'info'}-${logEntry.timestamp || Date.now()}-${logEntry.message || ''}`;
-              
-              // Add log message if it's not a duplicate
-              if (!seenLogsRef.current.has(logEntryId)) {
-                seenLogsRef.current.add(logEntryId);
-                setLogMessages(prev => [...prev, logMessage]);
-              }
-            }
-          }
-          
-          // Check for completion
-          if (statusData.status === 'Completed') {
-            clearInterval(statusInterval);
-            setIsRunning(false);
-            
-            // Reset all progress tracking variables on completion
-            setCurrentImageIndex(0);
-            setCurrentStyleIndex(0);
-            setTotalImagesCount(0);
-            setTotalStylesCount(0);
-            setTotalTasksCompleted(0);
-            setTotalTasks(0);
-            
-            // Reload augmented images
-            await loadAugmentedImages();
-          } else if (statusData.status === 'Failed') {
-            clearInterval(statusInterval);
-            setIsRunning(false);
-            setError(statusData.error || 'Diffusion process failed');
-            
-            // For FLUX errors, add a helpful message
-            if (config.model_type === 'flux' && statusData.error?.includes('FLUX')) {
-              setError(`FLUX model error: ${statusData.error}. Try running without controlnet adapters.`);
-            }
-          } else if (statusData.status === 'Stopped') {
-            // Handle the stopped state
-            clearInterval(statusInterval);
-            setIsRunning(false);
-            
-            // Add a message to logs if not already present
-            const stoppedMsg = 'Diffusion process was stopped';
-            if (!seenLogsRef.current.has(stoppedMsg)) {
-              seenLogsRef.current.add(stoppedMsg);
-              setLogMessages(prev => [...prev, stoppedMsg]);
-            }
-            
-            // Reload augmented images in case any were completed before stopping
-            await loadAugmentedImages();
-          }
-        } catch (error) {
-          console.error("Error fetching diffusion status:", error);
-          // Don't set global error state for polling errors to prevent UI disruption
-          // Just log to console
+        
+        // Start the diffusion process
+        const runResponse = await axios.post(`${apiBaseUrl}/run-diffusion/`, {
+          force: overwrite
+        });
+        setStatus('Processing');
+        setProcessingStage('Initializing models');
+        
+        // Add message if it's not a duplicate
+        const processStartedMsg = 'Diffusion process started.';
+        if (!seenLogsRef.current.has(processStartedMsg)) {
+          seenLogsRef.current.add(processStartedMsg);
+          setLogMessages(prev => [...prev, processStartedMsg]);
         }
-      }, 300); // Poll more frequently (every 300ms) for more responsive updates
-      
+        
+        // Add model-specific message for FLUX models
+        if (config.model_type === 'flux') {
+          const fluxModelMsg = 'Using FLUX model with automatic fallbacks if controlnet adapters fail.';
+          if (!seenLogsRef.current.has(fluxModelMsg)) {
+            seenLogsRef.current.add(fluxModelMsg);
+            setLogMessages(prev => [...prev, fluxModelMsg]);
+          }
+        }
+        
+        // Poll for status updates more frequently for more responsive UI
+        const statusInterval = setInterval(async () => {
+          try {
+            // Add a timestamp to prevent browser caching the response
+            const timestamp = Date.now();
+            const statusResponse = await axios.get(
+              `${apiBaseUrl}/diffusion-status/?nocache=${timestamp}`,
+              { timeout: 5000 } // Add timeout to prevent hanging requests
+            );
+            
+            const statusData = statusResponse.data;
+            
+            // Update status in state
+            setStatus(statusData.status);
+            setProgress(statusData.progress || 0);
+            
+            // Process log messages
+            if (statusData.logs && statusData.logs.length > 0) {
+              for (const logEntry of statusData.logs) {
+                // Extract the message from the log entry (which could be a string or an object)
+                const logMessage = typeof logEntry === 'string' 
+                  ? logEntry 
+                  : (logEntry.message || JSON.stringify(logEntry));
+                
+                // Process progress from log messages
+                const progressMatch = logMessage.match(/\[(\d+(?:\.\d+)?)%\]/);
+                if (progressMatch && progressMatch[1]) {
+                  const stepProgress = parseFloat(progressMatch[1]);
+                  setStepProgress(stepProgress);
+                }
+                
+                // Process current style and image from log messages
+                const styleMatch = logMessage.match(/Style: ([^,\s\]]+)/);
+                const imageMatch = logMessage.match(/Image: ([^,\s\]]+)/);
+                
+                if (styleMatch && styleMatch[1]) {
+                  setCurrentStyle(styleMatch[1]);
+                }
+                
+                if (imageMatch && imageMatch[1]) {
+                  setCurrentImage(imageMatch[1]);
+                }
+                
+                // Use the full logEntry for the log message set to avoid duplicates
+                const logEntryId = typeof logEntry === 'string'
+                  ? logEntry
+                  : `${logEntry.type || 'info'}-${logEntry.timestamp || Date.now()}-${logEntry.message || ''}`;
+                
+                // Add log message if it's not a duplicate
+                if (!seenLogsRef.current.has(logEntryId)) {
+                  seenLogsRef.current.add(logEntryId);
+                  setLogMessages(prev => [...prev, logMessage]);
+                }
+              }
+            }
+            
+            // Check for completion
+            if (statusData.status === 'Completed') {
+              clearInterval(statusInterval);
+              setIsRunning(false);
+              
+              // Reset all progress tracking variables on completion
+              setCurrentImageIndex(0);
+              setCurrentStyleIndex(0);
+              setTotalImagesCount(0);
+              setTotalStylesCount(0);
+              setTotalTasksCompleted(0);
+              setTotalTasks(0);
+              
+              // Reload augmented images
+              await loadAugmentedImages();
+            } else if (statusData.status === 'Failed') {
+              clearInterval(statusInterval);
+              setIsRunning(false);
+              setError(statusData.error || 'Diffusion process failed');
+              
+              // For FLUX errors, add a helpful message
+              if (config.model_type === 'flux' && statusData.error?.includes('FLUX')) {
+                setError(`FLUX model error: ${statusData.error}. Try running without controlnet adapters.`);
+              }
+            } else if (statusData.status === 'Stopped') {
+              // Handle the stopped state
+              clearInterval(statusInterval);
+              setIsRunning(false);
+              
+              // Add a message to logs if not already present
+              const stoppedMsg = 'Diffusion process was stopped';
+              if (!seenLogsRef.current.has(stoppedMsg)) {
+                seenLogsRef.current.add(stoppedMsg);
+                setLogMessages(prev => [...prev, stoppedMsg]);
+              }
+              
+              // Reload augmented images in case any were completed before stopping
+              await loadAugmentedImages();
+            }
+          } catch (error) {
+            console.error("Error fetching diffusion status:", error);
+            // Don't set global error state for polling errors to prevent UI disruption
+            // Just log to console
+          }
+        }, 300); // Poll more frequently (every 300ms) for more responsive updates
+        
+      } catch (error) {
+        console.error('Error running diffusion:', error);
+        setError('Failed to run diffusion. Check the console for details.');
+        setIsRunning(false);
+      }
     } catch (error) {
-      console.error('Error running diffusion:', error);
-      setError('Failed to run diffusion. Check the console for details.');
-      setIsRunning(false);
+      // ... error handling ...
     }
   };
 
@@ -1232,16 +1311,18 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
 
   // Modify the logic for selecting a GeoJSON file to use selectedGeojsonFile
   const handleGeojsonFileSelect = (filename: string) => {
-    console.log(`Selecting GeoJSON file: ${filename}`);
-    setSelectedGeojsonFile(filename);
+    console.log(`Setting GeoJSON file: ${filename}`);
     
-    // Update the configuration with the selected GeoJSON file
-    setConfig(prevConfig => {
-      console.log(`Updating config with GeoJSON file: ${filename}`);
-      return {
-        ...prevConfig,
-        geojson_filename: filename
-      };
+    // Update both state variables for consistency
+    setSelectedGeojsonFile(filename);
+    setConfig((prevConfig: DiffusionConfig) => ({
+      ...prevConfig,
+      geojson_filename: filename
+    }));
+    
+    toast({
+      title: "GeoJSON File Selected",
+      description: `Selected ${filename}`
     });
   };
 
@@ -1648,6 +1729,62 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
     return image.image_url;
   }, [apiBaseUrl]);
 
+  // Initialize geojson_filename from localStorage or props
+  useEffect(() => {
+    // Only run once on component mount
+    if (!initialLoadCompleteRef.current) {
+      console.log("Initializing GeoJSON file selection");
+      
+      // First priority: Check selectedGeojsonFile from localStorage
+      if (selectedGeojsonFile) {
+        console.log(`Using saved GeoJSON file from localStorage: ${selectedGeojsonFile}`);
+        // Update both state variables to ensure consistency
+        setConfig(prevConfig => ({
+          ...prevConfig,
+          geojson_filename: selectedGeojsonFile
+        }));
+      } 
+      // Second priority: Check config.geojson_filename from localStorage
+      else if (config.geojson_filename) {
+        console.log(`Using GeoJSON from config: ${config.geojson_filename}`);
+        setSelectedGeojsonFile(config.geojson_filename);
+      }
+      // Third priority: Use prop passed to component
+      else if (selectedGeojsonFilename) {
+        console.log(`Using GeoJSON from props: ${selectedGeojsonFilename}`);
+        setSelectedGeojsonFile(selectedGeojsonFilename);
+        setConfig(prevConfig => ({
+          ...prevConfig,
+          geojson_filename: selectedGeojsonFilename
+        }));
+      }
+      
+      initialLoadCompleteRef.current = true;
+    }
+  }, [selectedGeojsonFile, config.geojson_filename, selectedGeojsonFilename, setConfig, setSelectedGeojsonFile]);
+
+  // Keep selectedGeojsonFile and config.geojson_filename in sync
+  useEffect(() => {
+    // Don't run during initial render
+    if (!initialLoadCompleteRef.current) return;
+    
+    if (selectedGeojsonFile !== config.geojson_filename) {
+      console.log(`Syncing GeoJSON filename: selectedGeojsonFile=${selectedGeojsonFile}, config.geojson_filename=${config.geojson_filename}`);
+      
+      // If selectedGeojsonFile was updated, update config.geojson_filename
+      if (selectedGeojsonFile !== null) {
+        setConfig(prevConfig => ({
+          ...prevConfig,
+          geojson_filename: selectedGeojsonFile
+        }));
+      }
+      // If config.geojson_filename was updated, update selectedGeojsonFile
+      else if (config.geojson_filename !== null) {
+        setSelectedGeojsonFile(config.geojson_filename);
+      }
+    }
+  }, [selectedGeojsonFile, config.geojson_filename, setConfig, setSelectedGeojsonFile]);
+
   return (
     <div className="w-full p-4">
       <div className="flex justify-between items-center mb-4">
@@ -1756,7 +1893,8 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         </div>
       )}
       
-      {config.geojson_filename === null && (
+      {/* Warning when running without a GeoJSON file */}
+      {safeConfigAccess.getGeojsonFilename() === null && (
         <div className="mb-4 bg-blue-50 border border-blue-200 text-blue-700 px-4 py-3 rounded">
           <div className="flex">
             <InfoIcon className="h-5 w-5 mr-2" />
@@ -1790,7 +1928,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                     GeoJSON File (Optional):
                   </Label>
                   <Select 
-                    value={config.geojson_filename || "none"}
+                    value={safeConfigAccess.getGeojsonFilename() || "none"}
                     onValueChange={(value) => handleConfigChange('geojson_filename', value === "none" ? null : value)}
                   >
                     <SelectTrigger id="geojson-file" className="w-full">
@@ -1880,8 +2018,6 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                           {config.model_type === 'stable-diffusion' ? (
                             <>
                               <SelectItem value="stable-diffusion-v1-5/stable-diffusion-v1-5">Stable Diffusion 1.5</SelectItem>
-                              <SelectItem value="stabilityai/stable-diffusion-2-1">Stable Diffusion 2.1</SelectItem>
-                              <SelectItem value="stabilityai/stable-diffusion-xl-base-1.0">Stable Diffusion XL</SelectItem>
                             </>
                           ) : (
                             <>
@@ -2319,8 +2455,8 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                     onClick={toggleSelectAll}
                     className="ml-2"
                   >
-                    {((imageTypeTab === 'preprocessed' && config.selected_images.length >= availableImages.length && availableImages.length > 0) ||
-                      (imageTypeTab === 'original' && config.selected_images.length >= originalImages.length && originalImages.length > 0))
+                    {((imageTypeTab === 'preprocessed' && safeConfigAccess.getSelectedImages().length >= availableImages.length && availableImages.length > 0) ||
+                      (imageTypeTab === 'original' && safeConfigAccess.getSelectedImages().length >= originalImages.length && originalImages.length > 0))
                       ? "Deselect All"
                       : "Select All"}
                   </Button>
@@ -2346,7 +2482,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                         <div
                           key={image.filename}
                           className={`relative rounded-lg overflow-hidden border cursor-pointer transition-all ${
-                            config.selected_images.includes(image.filename)
+                            safeConfigAccess.getSelectedImages().includes(image.filename)
                               ? "ring-2 ring-primary border-primary"
                               : "hover:border-muted-foreground/50"
                           }`}
@@ -2358,7 +2494,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                               alt={image.filename}
                               className="object-cover w-full h-full"
                             />
-                            {config.selected_images.includes(image.filename) && (
+                            {safeConfigAccess.getSelectedImages().includes(image.filename) && (
                               <div className="absolute top-2 right-2 bg-primary text-primary-foreground rounded-full p-1">
                                 <Check className="h-4 w-4" />
                               </div>
@@ -2388,7 +2524,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                         <div
                           key={image.filename}
                           className={`relative rounded-lg overflow-hidden border cursor-pointer transition-all ${
-                            config.selected_images.includes(image.filename)
+                            safeConfigAccess.getSelectedImages().includes(image.filename)
                               ? "ring-2 ring-primary border-primary"
                               : "hover:border-muted-foreground/50"
                           }`}
@@ -2400,7 +2536,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                               alt={image.filename}
                               className="object-cover w-full h-full"
                             />
-                            {config.selected_images.includes(image.filename) && (
+                            {safeConfigAccess.getSelectedImages().includes(image.filename) && (
                               <div className="absolute top-2 right-2 bg-primary text-primary-foreground rounded-full p-1">
                                 <Check className="h-4 w-4" />
                               </div>
@@ -2457,10 +2593,10 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
                   </div>
                 )}
 
-                {config.selected_images.length > 0 && (
+                {safeConfigAccess.getSelectedImages().length > 0 && (
                   <div className="mt-4 p-3 bg-muted rounded-lg">
                     <p className="text-sm font-medium">
-                      {config.selected_images.length} image{config.selected_images.length !== 1 && 's'} selected
+                      {safeConfigAccess.getSelectedImages().length} image{safeConfigAccess.getSelectedImages().length !== 1 && 's'} selected
                     </p>
                   </div>
                 )}
