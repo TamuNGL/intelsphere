@@ -172,7 +172,7 @@ export default function Diffusion({ selectedGeojsonFilename }: DiffusionProps) {
         adapter_name: "canny",
         adapter_weight: 0.85,
         parameters: {
-          low_threshold: 100,
+          low_threshold: 30,
           high_threshold: 200,
           blur_size: [5, 5]
         },
