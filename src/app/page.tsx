@@ -311,11 +311,22 @@ function SatelliteImagePreprocessorInner() {
 
         // Fetch preprocessed images to update thumbnails
         await fetchPreprocessedImages(1);
+        
+        // Clear any browser cache for image thumbnails
+        const cacheTimestamp = Date.now();
+        
         // Refresh the GeoJSON list
         await geojson.fetchUploadedGeojsonFiles(geojson.currentGeojsonPage);
+        
         // Dispatch events to notify components to refresh their lists
         window.dispatchEvent(new Event('geojsonUpdated'));
         window.dispatchEvent(new Event('preprocessedUpdated'));
+        
+        // Add a small delay to ensure all thumbnails are generated on the server before refreshing
+        setTimeout(() => {
+          fetchPreprocessedImages(1);
+          window.dispatchEvent(new Event('preprocessedUpdated'));
+        }, 1000);
       }
     } catch (error) {
       console.error('Error fetching status:', error);

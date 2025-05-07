@@ -96,10 +96,74 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
   const [activeImageTab, setActiveImageTab] = useState<string>("original");
   const [isPreprocessedImage, setIsPreprocessedImage] = useState<boolean>(false);
   const [usingJpgPreview, setUsingJpgPreview] = useState<boolean>(false);
+  const [cacheTimestamp, setCacheTimestamp] = useState<number>(Date.now());
   
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   
+  // Listen for preprocessed updates
+  useEffect(() => {
+    const handlePreprocessedUpdated = () => {
+      // Force image refresh with new timestamp when preprocessing completes
+      setCacheTimestamp(Date.now());
+      
+      // If we have a selected image and geojson, refetch data
+      if (localSelectedGeojson && localSelectedImage) {
+        const fetchImageData = async () => {
+          setLoading(true);
+          try {
+            const response = await axios.get(`${apiBaseUrl}/get-image-data/${localSelectedImage}/`, {
+              params: { 
+                geojson_filename: localSelectedGeojson,
+                t: Date.now() // Add cache-busting parameter
+              }
+            });
+            
+            // Determine if we need to use JPG preview instead of original image
+            const isTiffImage = localSelectedImage.toLowerCase().endsWith('.tif') || 
+                                localSelectedImage.toLowerCase().endsWith('.tiff');
+            
+            setUsingJpgPreview(isTiffImage);
+            
+            if (isTiffImage) {
+              // For TIFF images, use preview endpoint with cache-busting
+              setImageUrl(`${apiBaseUrl}/preview-image/${localSelectedImage}?source=${isPreprocessedImage ? 'preprocessed' : 'original'}&t=${Date.now()}`);
+            } else {
+              // For non-TIFF images, use the original image URL with cache-busting
+              setImageUrl(`${response.data.image_url}?t=${Date.now()}`);
+            }
+            
+            // Set bounding boxes from response
+            const boxes = response.data.bboxes;
+            setBoundingBoxes(boxes);
+            
+            // Count classes
+            const counts: ClassCount = {};
+            boxes.forEach((box: BoundingBox) => {
+              counts[box.class_name] = (counts[box.class_name] || 0) + 1;
+            });
+            setClassCounts(counts);
+            
+            // Generate colors for classes
+            const classes = Object.keys(counts);
+            setClassColors(generateClassColors(classes, colorScheme));
+          } catch (err) {
+            console.error('Error refreshing visualization data:', err);
+          } finally {
+            setLoading(false);
+          }
+        };
+        
+        fetchImageData();
+      }
+    };
+    
+    window.addEventListener('preprocessedUpdated', handlePreprocessedUpdated);
+    return () => {
+      window.removeEventListener('preprocessedUpdated', handlePreprocessedUpdated);
+    };
+  }, [apiBaseUrl, colorScheme, isPreprocessedImage, localSelectedGeojson, localSelectedImage]);
+
   // Fetch available GeoJSON files when component mounts
   useEffect(() => {
     if (geojsonFilesList.length === 0 && !isLoadingGeojsonFiles) {
@@ -128,15 +192,15 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     const fetchImages = async () => {
       setIsLoadingImages(true);
       try {
-        // Fetch original images
-        const originalResponse = await fetch(`${apiBaseUrl}/uploaded-images/?page=1&page_size=100`);
+        // Fetch original images with cache-busting parameter
+        const originalResponse = await fetch(`${apiBaseUrl}/uploaded-images/?page=1&page_size=100&t=${cacheTimestamp}`);
         if (originalResponse.ok) {
           const data = await originalResponse.json();
           setAvailableImages(data.images);
         }
         
-        // Fetch preprocessed images
-        const preprocessedResponse = await fetch(`${apiBaseUrl}/preprocessed-images/?page=1&page_size=100`);
+        // Fetch preprocessed images with cache-busting parameter
+        const preprocessedResponse = await fetch(`${apiBaseUrl}/preprocessed-images/?page=1&page_size=100&t=${cacheTimestamp}`);
         if (preprocessedResponse.ok) {
           const data = await preprocessedResponse.json();
           setPreprocessedImages(data.images);
@@ -156,7 +220,17 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     };
     
     fetchImages();
-  }, [apiBaseUrl, localSelectedImage]);
+    
+    // Add an event listener for preprocessed updates to refresh the image lists
+    const handlePreprocessedUpdated = () => {
+      fetchImages();
+    };
+    
+    window.addEventListener('preprocessedUpdated', handlePreprocessedUpdated);
+    return () => {
+      window.removeEventListener('preprocessedUpdated', handlePreprocessedUpdated);
+    };
+  }, [apiBaseUrl, localSelectedImage, cacheTimestamp]);
 
   // Use either the prop-provided image or locally selected image
   useEffect(() => {
@@ -190,7 +264,10 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
       try {
         // Using the correct endpoint to fetch image data and bounding boxes
         const response = await axios.get(`${apiBaseUrl}/get-image-data/${localSelectedImage}/`, {
-          params: { geojson_filename: localSelectedGeojson }
+          params: { 
+            geojson_filename: localSelectedGeojson,
+            t: cacheTimestamp // Add cache-busting parameter
+          }
         });
         
         // Determine if we need to use JPG preview instead of original image
@@ -200,11 +277,11 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
         setUsingJpgPreview(isTiffImage);
         
         if (isTiffImage) {
-          // For TIFF images, use preview endpoint
-          setImageUrl(`${apiBaseUrl}/preview-image/${localSelectedImage}?source=${isPreprocessedImage ? 'preprocessed' : 'original'}`);
+          // For TIFF images, use preview endpoint with cache-busting
+          setImageUrl(`${apiBaseUrl}/preview-image/${localSelectedImage}?source=${isPreprocessedImage ? 'preprocessed' : 'original'}&t=${cacheTimestamp}`);
         } else {
-          // For non-TIFF images, use the original image URL
-          setImageUrl(response.data.image_url);
+          // For non-TIFF images, use the original image URL with cache-busting
+          setImageUrl(`${response.data.image_url}?t=${cacheTimestamp}`);
         }
         
         // Set bounding boxes from response
@@ -231,7 +308,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
     };
     
     fetchData();
-  }, [localSelectedGeojson, localSelectedImage, apiBaseUrl, colorScheme, isPreprocessedImage]);
+  }, [localSelectedGeojson, localSelectedImage, apiBaseUrl, colorScheme, isPreprocessedImage, cacheTimestamp]);
 
   // Update colors when color scheme changes
   useEffect(() => {
@@ -250,6 +327,10 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
 
   const handleReset = () => {
     setScale(1);
+  };
+
+  const handleRefresh = () => {
+    setCacheTimestamp(Date.now());
   };
 
   const handleImageSelection = (filename: string, isPreprocessed: boolean = false) => {
@@ -377,6 +458,21 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>{showBoxes ? "Hide Boxes" : "Show Boxes"}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={handleRefresh}
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Refresh Visualization</TooltipContent>
                 </Tooltip>
               </TooltipProvider>
               
@@ -511,8 +607,8 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                       Viewing JPG preview. TIFF images cannot be displayed directly in browsers. 
                       <a 
                         href={isPreprocessedImage ? 
-                          `${apiBaseUrl}/download-preprocessed-image/${localSelectedImage}` : 
-                          `${apiBaseUrl}/download-image/${localSelectedImage}`} 
+                          `${apiBaseUrl}/download-preprocessed-image/${localSelectedImage}?t=${cacheTimestamp}` : 
+                          `${apiBaseUrl}/download-image/${localSelectedImage}?t=${cacheTimestamp}`} 
                         download={localSelectedImage}
                         className="text-blue-400 hover:underline ml-1"
                       >
@@ -651,7 +747,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                         onClick={() => handleImageSelection(image.filename, false)}
                       >
                         <img
-                          src={image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename.split('.')[0]}.jpg`}
+                          src={`${image.thumbnail_url || `${apiBaseUrl}/static/images/thumbnails/${image.filename.split('.')[0]}.jpg`}?t=${cacheTimestamp}`}
                           alt={image.filename}
                           className="w-full h-24 object-cover"
                         />
@@ -681,7 +777,7 @@ export function ImageVisualization({ selectedGeojsonFilename, selectedImageFilen
                         onClick={() => handleImageSelection(image.filename, true)}
                       >
                         <img
-                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename.split('.')[0]}.jpg`}
+                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename.split('.')[0]}.jpg?t=${cacheTimestamp}`}
                           alt={image.filename}
                           className="w-full h-24 object-cover"
                         />

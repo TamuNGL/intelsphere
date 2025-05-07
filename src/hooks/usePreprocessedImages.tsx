@@ -20,6 +20,7 @@ export default function usePreprocessedImages() {
   const [preprocessedImages, setPreprocessedImages] = useState<UploadedImage[]>([]);
   const [sortField, setSortField] = useState<string>("filename");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
+  const [timestamp, setTimestamp] = useState<number>(Date.now());
 
   const { apiBaseUrl, pageSize } = useSettings();
   const apiUrlRef = useRef(apiBaseUrl);
@@ -43,12 +44,12 @@ export default function usePreprocessedImages() {
         // Extract filename without extension
         const filenameWithoutExt = filename.substring(0, filename.lastIndexOf('.')) || filename;
         
-        // Create new URL with jpg extension
-        return `${basePath}${filenameWithoutExt}.jpg`;
+        // Create new URL with jpg extension and timestamp
+        return `${basePath}${filenameWithoutExt}.jpg?t=${timestamp}`;
       }
     }
     return url;
-  }, []);
+  }, [timestamp]);
 
   // Update refs when values change
   useEffect(() => {
@@ -76,9 +77,18 @@ export default function usePreprocessedImages() {
   const fetchPreprocessedImages = useCallback(async (page = 1) => {
     setIsPreprocessedLoading(true);
     try {
+      // Generate a new timestamp to force cache refresh
+      const newTimestamp = Date.now();
+      setTimestamp(newTimestamp);
+      
       // Always use the most current API URL from the ref
       const response = await axios.get(`${apiUrlRef.current}/preprocessed-images/`, {
-        params: { page, page_size: pageSizeRef.current, search: preprocessedSearchQuery },
+        params: { 
+          page, 
+          page_size: pageSizeRef.current, 
+          search: preprocessedSearchQuery,
+          t: newTimestamp // Add timestamp parameter to prevent caching
+        },
       });
       const { images, total } = response.data;
       
@@ -99,7 +109,36 @@ export default function usePreprocessedImages() {
     } finally {
       setIsPreprocessedLoading(false);
     }
-  }, [preprocessedSearchQuery, sortField, sortDirection, sortImages, ensureJpgThumbnail]); // Add ensureJpgThumbnail dependency
+  }, [preprocessedSearchQuery, sortField, sortDirection, sortImages, ensureJpgThumbnail]);
+
+  // Add a refreshImages function to force refresh from outside components
+  const refreshImages = useCallback(() => {
+    setTimestamp(Date.now());
+    fetchPreprocessedImages(currentPreprocessedPage);
+  }, [fetchPreprocessedImages, currentPreprocessedPage]);
+
+  useEffect(() => {
+    const handleSettingsUpdated = () => {
+      fetchPreprocessedImages(currentPreprocessedPage || 1);
+    };
+    
+    // Listen for both events
+    window.addEventListener('settingsUpdated', handleSettingsUpdated);
+    window.addEventListener('settingsChanged', handleSettingsUpdated);
+    
+    // Add listener for preprocessedUpdated event
+    const handlePreprocessedUpdated = () => {
+      // Force refresh when preprocessing completes
+      refreshImages();
+    };
+    window.addEventListener('preprocessedUpdated', handlePreprocessedUpdated);
+    
+    return () => {
+      window.removeEventListener('settingsUpdated', handleSettingsUpdated);
+      window.removeEventListener('settingsChanged', handleSettingsUpdated);
+      window.removeEventListener('preprocessedUpdated', handlePreprocessedUpdated);
+    };
+  }, [fetchPreprocessedImages, currentPreprocessedPage, refreshImages]);
 
   const deletePreprocessedImage = async (imageName: string) => {
     try {
@@ -151,21 +190,6 @@ export default function usePreprocessedImages() {
     fetchPreprocessedImages(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preprocessedSearchQuery]);
-
-  useEffect(() => {
-    const handleSettingsUpdated = () => {
-      fetchPreprocessedImages(currentPreprocessedPage || 1);
-    };
-    
-    // Listen for both events
-    window.addEventListener('settingsUpdated', handleSettingsUpdated);
-    window.addEventListener('settingsChanged', handleSettingsUpdated);
-    
-    return () => {
-      window.removeEventListener('settingsUpdated', handleSettingsUpdated);
-      window.removeEventListener('settingsChanged', handleSettingsUpdated);
-    };
-  }, [fetchPreprocessedImages, currentPreprocessedPage]);
 
   // Re-fetch when settings change
   useEffect(() => {
@@ -222,6 +246,9 @@ export default function usePreprocessedImages() {
     sortField,
     sortDirection,
     handleSortChange,
-    sortImages
+    sortImages,
+    // Add refresh function
+    refreshImages,
+    timestamp
   };
 }

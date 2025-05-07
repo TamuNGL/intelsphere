@@ -93,10 +93,17 @@ export default function PreprocessedImagesBrowser() {
 
   useEffect(() => {
     const handlePreprocessedUpdated = () => {
+      console.log("Preprocessed images updated event received");
       fetchPreprocessedImages(currentPreprocessedPage || 1);
     };
+    
+    // Add event listener for preprocessed updates
     window.addEventListener('preprocessedUpdated', handlePreprocessedUpdated);
-    return () => window.removeEventListener('preprocessedUpdated', handlePreprocessedUpdated);
+    
+    // Cleanup function
+    return () => {
+      window.removeEventListener('preprocessedUpdated', handlePreprocessedUpdated);
+    };
   }, [fetchPreprocessedImages, currentPreprocessedPage]);
   
   // Clear selected images when the images list changes
@@ -193,13 +200,14 @@ export default function PreprocessedImagesBrowser() {
           <div className="space-y-4">
             {Array.from({ length: 3 }).map((_, i) => (
               <div className="flex items-center space-x-4" key={i}>
-                <Skeleton className="h-16 w-16 rounded" />
+                <Skeleton className="h-16 w-16 rounded animate-pulse" />
                 <div className="space-y-2">
-                  <Skeleton className="h-4 w-[200px]" />
-                  <Skeleton className="h-4 w-[150px]" />
+                  <Skeleton className="h-4 w-[200px] animate-pulse" />
+                  <Skeleton className="h-4 w-[150px] animate-pulse" />
                 </div>
               </div>
             ))}
+            <p className="text-center text-sm text-muted-foreground">Refreshing preprocessed images...</p>
           </div>
         ) : preprocessedErrorMessage ? (
           <div className="text-red-500 p-4 border border-red-200 rounded-md bg-red-50 dark:bg-red-900/20">
@@ -255,7 +263,7 @@ export default function PreprocessedImagesBrowser() {
                       <DialogTrigger asChild>
                         <img
                           alt={image.filename}
-                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename ? image.filename.split('.')[0] : ''}.jpg`}
+                          src={`${apiBaseUrl}/static/preprocessed-images/thumbnails/${image.filename ? image.filename.split('.')[0] : ''}.jpg?t=${Date.now()}`}
                           className="h-16 w-16 object-cover rounded cursor-pointer hover:opacity-80 transition-opacity"
                         />
                       </DialogTrigger>
@@ -263,12 +271,12 @@ export default function PreprocessedImagesBrowser() {
                         <DialogTitle>Preprocessed Image Preview</DialogTitle>
                         <img
                           alt={image.filename}
-                          src={`${apiBaseUrl}/preview-image/${image.filename}?source=preprocessed`}
+                          src={`${apiBaseUrl}/preview-image/${image.filename}?source=preprocessed&t=${Date.now()}`}
                           className="w-full h-auto"
                           loading="lazy"
                         />
                         <div className="text-sm text-muted-foreground mt-2">
-                          Note: Showing JPG preview. <a href={`${apiBaseUrl}/static/preprocessed-images/${image.filename}`} download={image.filename} className="text-primary hover:underline">Download original</a> for full quality.
+                          Note: Showing JPG preview. <a href={`${apiBaseUrl}/static/preprocessed-images/${image.filename}?t=${Date.now()}`} download={image.filename} className="text-primary hover:underline">Download original</a> for full quality.
                         </div>
                       </DialogContent>
                     </Dialog>
