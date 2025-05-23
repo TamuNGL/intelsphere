@@ -217,7 +217,8 @@ function SatelliteImagePreprocessorInner() {
           parameters: {
             degrees: affineDegrees,
             translate: [affineTranslateX, affineTranslateY],
-            scale: [affineScaleX, affineScaleY],
+            scale: [Math.min(affineScaleX, affineScaleY), Math.max(affineScaleX, affineScaleY)],
+            shear: [0, 0],
           },
         },
         random_grayscale: {
