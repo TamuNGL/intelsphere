@@ -870,15 +870,23 @@ export default function TransformationOptions() {
                 htmlFor="gaussian-blur-kernel"
                 className="text-foreground"
               >
-                Gaussian Blur Kernel
+                Gaussian Blur Kernel (must be odd)
               </Label>
               <Input
                 id="gaussian-blur-kernel"
                 type="number"
                 value={gaussianBlurKernel}
-                onChange={(e) => setGaussianBlurKernel(Number(e.target.value))}
-                min={1}
-                step={1}
+                onChange={(e) => {
+                  let value = Number(e.target.value);
+                  // Ensure the value is odd and at least 3
+                  if (value % 2 === 0) {
+                    value = value + 1;
+                  }
+                  value = Math.max(3, value); // Minimum of 3
+                  setGaussianBlurKernel(value);
+                }}
+                min={3}
+                step={2}
                 className="text-foreground"
               />
             </div>
@@ -890,7 +898,7 @@ export default function TransformationOptions() {
                 <Slider
                   id="gaussian-blur-sigma"
                   min={0.1}
-                  max={2}
+                  max={5.0}
                   step={0.1}
                   value={[blurSigma]}
                   onValueChange={(value) => setBlurSigma(value[0])}
@@ -902,7 +910,7 @@ export default function TransformationOptions() {
                   onChange={(e) => setBlurSigma(Number(e.target.value))}
                   step={0.1}
                   min={0.1}
-                  max={2}
+                  max={5.0}
                   className="w-20 text-foreground"
                 />
               </div>

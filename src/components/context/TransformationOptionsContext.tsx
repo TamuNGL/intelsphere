@@ -96,8 +96,8 @@ export const TransformationOptionsProvider: React.FC<{ children: React.ReactNode
   const [affineTranslateY, setAffineTranslateY] = useLocalStorage<number>("affineTranslateY", 0.1);
   const [affineScaleX, setAffineScaleX] = useLocalStorage<number>("affineScaleX", 0.8);
   const [affineScaleY, setAffineScaleY] = useLocalStorage<number>("affineScaleY", 1.2);
-  const [blurSigma, setBlurSigma] = useLocalStorage<number>("blurSigma", 0.5);
-  const [gaussianBlurKernel, setGaussianBlurKernel] = useLocalStorage<number>("gaussianBlurKernel", 5);
+  const [blurSigma, setBlurSigma] = useLocalStorage<number>("blurSigma", 2.0);
+  const [gaussianBlurKernel, setGaussianBlurKernel] = useLocalStorage<number>("gaussianBlurKernel", 7);
   const [horizontalFlipProbability, setHorizontalFlipProbability] = useLocalStorage<number>("horizontalFlipProbability", 0.5);
   const [verticalFlipProbability, setVerticalFlipProbability] = useLocalStorage<number>("verticalFlipProbability", 0.5);
   const [colorJitterProbability, setColorJitterProbability] = useLocalStorage<number>("colorJitterProbability", 0.5);
