@@ -160,23 +160,14 @@ This application serves as an essential tool for remote sensing professionals, G
    yarn install
    ```
 
-3. Configure environment variables
-   - Create a `.env.local` file in the project root
-   - Configure the following variables:
-   ```
-   NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
-   NEXT_PUBLIC_MAP_TILE_URL=https://your-map-tile-provider.com/{z}/{x}/{y}.png
-   NEXT_PUBLIC_MAP_ATTRIBUTION=© Map data contributors
-   ```
-
-4. Start the development server
+3. Start the development server
    ```bash
    npm run dev
    # or
    yarn dev
    ```
 
-5. Open your browser and navigate to `http://localhost:3000`
+4. Open your browser and navigate to `http://localhost:3000`
 
 ### Production Deployment
 
