@@ -617,45 +617,64 @@ Size: ${box.xmax - box.xmin} × ${box.ymax - box.ymin}`;
   };
 
   const exportCurrentView = () => {
-    if (!imageRef.current) return;
+    if (!imageRef.current || !imageUrl) return;
     
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    // Create a new image with crossOrigin for export to avoid CORS taint
+    const exportImage = new Image();
+    exportImage.crossOrigin = 'anonymous';
     
-    const image = imageRef.current;
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
+    exportImage.onload = () => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      
+      canvas.width = exportImage.naturalWidth;
+      canvas.height = exportImage.naturalHeight;
+      
+      // Draw image
+      ctx.drawImage(exportImage, 0, 0);
+      
+      // Draw bounding boxes
+      if (showBoxes) {
+        filteredBoxes.forEach((box, index) => {
+          const boxId = box.id || `box-${index}`;
+          const isSelected = selectedBoxes.has(boxId);
+          
+          ctx.strokeStyle = classColors[box.class_name] || '#f43f5e';
+          ctx.lineWidth = isSelected ? boxThickness + 2 : boxThickness;
+          ctx.globalAlpha = boxOpacity;
+          
+          ctx.strokeRect(box.xmin, box.ymin, box.xmax - box.xmin, box.ymax - box.ymin);
+          
+          // Draw label
+          ctx.fillStyle = classColors[box.class_name] || '#f43f5e';
+          ctx.globalAlpha = 1;
+          ctx.font = '12px Arial';
+          const text = `${box.class_name} ${box.confidence ? `${(box.confidence * 100).toFixed(0)}%` : ''}`;
+          ctx.fillText(text, box.xmin, box.ymin - 5);
+        });
+      }
+      
+      try {
+        // Download
+        const link = document.createElement('a');
+        link.download = `${localSelectedImage}_annotated.png`;
+        link.href = canvas.toDataURL();
+        link.click();
+      } catch (error) {
+        console.error('Error exporting image:', error);
+        // Fallback: show error message to user
+        alert('Failed to export image. This may be due to browser security restrictions.');
+      }
+    };
     
-    // Draw image
-    ctx.drawImage(image, 0, 0);
+    exportImage.onerror = () => {
+      console.error('Failed to load image for export. This might be due to CORS restrictions.');
+      alert('Failed to load image for export. Please try again or check your network connection.');
+    };
     
-    // Draw bounding boxes
-    if (showBoxes) {
-      filteredBoxes.forEach((box, index) => {
-        const boxId = box.id || `box-${index}`;
-        const isSelected = selectedBoxes.has(boxId);
-        
-        ctx.strokeStyle = classColors[box.class_name] || '#f43f5e';
-        ctx.lineWidth = isSelected ? boxThickness + 2 : boxThickness;
-        ctx.globalAlpha = boxOpacity;
-        
-        ctx.strokeRect(box.xmin, box.ymin, box.xmax - box.xmin, box.ymax - box.ymin);
-        
-        // Draw label
-        ctx.fillStyle = classColors[box.class_name] || '#f43f5e';
-        ctx.globalAlpha = 1;
-        ctx.font = '12px Arial';
-        const text = `${box.class_name} ${box.confidence ? `${(box.confidence * 100).toFixed(0)}%` : ''}`;
-        ctx.fillText(text, box.xmin, box.ymin - 5);
-      });
-    }
-    
-    // Download
-    const link = document.createElement('a');
-    link.download = `${localSelectedImage}_annotated.png`;
-    link.href = canvas.toDataURL();
-    link.click();
+    // Load the image with CORS support
+    exportImage.src = imageUrl;
   };
 
   // Filter bounding boxes based on selected class, search term, and confidence
@@ -1086,6 +1105,7 @@ Size: ${box.xmax - box.xmin} × ${box.ymax - box.ymin}`;
                         className="max-w-none object-contain"
                         onLoad={() => setLoading(false)}
                         draggable={false}
+                        crossOrigin="anonymous"
                       />
                     )}
                     
