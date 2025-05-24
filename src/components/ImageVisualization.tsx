@@ -1344,7 +1344,7 @@ Size: ${box.xmax - box.xmin} × ${box.ymax - box.ymin}`;
               </TabsList>
               
               <TabsContent value="original">
-                <ScrollArea className="h-[60vh]">
+                <ScrollArea className="h-[50vh]">
                   <div className="grid grid-cols-3 gap-4 p-4">
                     {availableImages.map((image) => (
                       <div
@@ -1374,7 +1374,7 @@ Size: ${box.xmax - box.xmin} × ${box.ymax - box.ymin}`;
               </TabsContent>
               
               <TabsContent value="preprocessed">
-                <ScrollArea className="h-[60vh]">
+                <ScrollArea className="h-[50vh]">
                   <div className="grid grid-cols-3 gap-4 p-4">
                     {preprocessedImages.map((image) => (
                       <div
