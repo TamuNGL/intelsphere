@@ -10,9 +10,9 @@
 
 ## Overview
 
-Intelsphere is a sophisticated, interactive web application designed to streamline the preprocessing and visualization of satellite imagery for computer vision and machine learning applications. Built with Next.js and React, it provides a responsive and intuitive user interface to interact with the Satellite Image Preprocessor backend API.
+Intelsphere is a web application for preprocessing and visualizing satellite imagery for computer vision and machine learning. It is built with Next.js and React, and it is the user interface of the [Satellite Image Preprocessor](https://github.com/TamuNGL/satellite-image-preprocessor) backend API.
 
-This application serves as an essential tool for remote sensing professionals, GIS specialists, and AI researchers working with earth observation data. Intelsphere simplifies complex preprocessing workflows, enhances dataset quality through intelligent augmentation, and provides comprehensive visualization tools to ensure optimal training data for machine learning models.
+It is meant for people who prepare earth observation data for training: uploading and browsing images, running preprocessing and augmentation, and checking the result before it becomes training data.
 
 ## Features
 
@@ -30,9 +30,9 @@ This application serves as an essential tool for remote sensing professionals, G
 - Class distribution analysis with statistical insights and visualizations
 - Spatial query and filtering capabilities
 
-### Advanced Image Preprocessing Pipeline
+### Image Preprocessing Pipeline
 - Configurable preprocessing workflows with real-time preview
-- Comprehensive image transformation options:
+- Image transformation options:
   - Precise cropping with pixel-level control and aspect ratio preservation
   - Intelligent resizing with multiple interpolation methods
   - Multi-directional flipping (horizontal/vertical) and rotation
@@ -53,7 +53,7 @@ This application serves as an essential tool for remote sensing professionals, G
 - Object insertion and removal capabilities
 - Semantic integrity preservation during augmentation
 
-### Comprehensive Visualization Tools
+### Visualization Tools
 - Responsive dark/light mode UI with accessibility features
 - Interactive class distribution charts with customizable visualization options:
   - Pie charts, bar graphs, and histograms for class balance analysis
@@ -64,7 +64,7 @@ This application serves as an essential tool for remote sensing professionals, G
 - Heatmap generation for object density analysis
 
 ### API Integration and Workflow Automation
-- Seamless connection to Satellite Image Preprocessor backend API
+- Connection to the Satellite Image Preprocessor backend API
 - Configurable API endpoints with authentication support
 - Automated workflow scheduling for batch processing
 - Export capabilities for processed datasets in various formats
